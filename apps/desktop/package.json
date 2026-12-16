@@ -1,0 +1,28 @@
+{
+  "name": "session-trainer",
+  "productName": "Session Trainer",
+  "version": "1.0.0",
+  "description": "Practice futures opens on real 1-minute replays with the date hidden.",
+  "license": "MIT",
+  "author": "Session trainer contributors",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.jet596.sessiontrainer",
+    "productName": "Session Trainer",
+    "files": ["main.js", "offline.html", "icon.png"],
+    "icon": "icon.png",
+    "directories": {"output": "dist"},
+    "win": {"target": "nsis", "artifactName": "Session-Trainer-Windows.${ext}"},
+    "nsis": {"oneClick": true, "perMachine": false, "createDesktopShortcut": true},
+    "mac": {"target": {"target": "dmg", "arch": ["universal"]}, "category": "public.app-category.education", "identity": null, "artifactName": "Session-Trainer-Mac.${ext}"},
+    "linux": {"target": "AppImage", "category": "Education", "artifactName": "Session-Trainer-Linux.${ext}"}
+  }
+}

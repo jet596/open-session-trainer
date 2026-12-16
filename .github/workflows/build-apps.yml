@@ -1,0 +1,86 @@
+# Builds the downloadable apps and attaches them to a GitHub release.
+# Run it from the Actions tab (Build apps → Run workflow) whenever the wrappers in apps/ change.
+# The apps load the live site, so ordinary app and data updates need no new build.
+name: Build apps
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            apps/desktop/dist/Session-Trainer-*.exe
+            apps/desktop/dist/Session-Trainer-*.dmg
+            apps/desktop/dist/Session-Trainer-*.AppImage
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install
+      - run: npx cap add android
+      - run: npx capacitor-assets generate --android --iconBackgroundColor '#0a0c0b' --splashBackgroundColor '#0a0c0b' || echo "icon generation skipped"
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: apps/android/android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Session-Trainer-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: apps/android/Session-Trainer-Android.apk
+          if-no-files-found: error
+
+  release:
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          tag="app-${{ github.run_number }}"
+          gh release create "$tag" out/* -R "${{ github.repository }}" --latest \
+            --title "Session Trainer apps (build ${{ github.run_number }})" \
+            --notes "Download the file for your device. The apps open the live trainer, so new sessions and fixes arrive without reinstalling.
+
+          - **Windows:** Session-Trainer-Windows.exe. Windows may say it protected your PC because the app isn't signed: choose More info → Run anyway.
+          - **Mac:** Session-Trainer-Mac.dmg. Drag it to Applications, then right-click it → Open the first time (it isn't signed by Apple).
+          - **Linux:** Session-Trainer-Linux.AppImage. Make it executable, then run it.
+          - **Android:** Session-Trainer-Android.apk. Open it on your phone and allow installing from this source.
+          - **iPhone:** open the site in Safari → Share → Add to Home Screen."

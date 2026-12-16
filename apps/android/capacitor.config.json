@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.jet596.sessiontrainer",
+  "appName": "Session Trainer",
+  "webDir": "www",
+  "backgroundColor": "#0a0c0b",
+  "server": {
+    "url": "https://jet596.github.io/open-session-trainer/?app=1",
+    "androidScheme": "https"
+  }
+}
