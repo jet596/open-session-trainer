@@ -9,7 +9,7 @@ Markets: **NQ, ES, CL, GC and Bitcoin** (CME micro and full contracts).
 | Device | Download | First run |
 |---|---|---|
 | Windows | [Session-Trainer-Windows.exe](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Windows.exe) | If Windows says it protected your PC (the app isn't signed): **More info → Run anyway** |
-| Mac | Open the [site](https://jet596.github.io/open-session-trainer/) in Chrome or Edge and use the install icon in the address bar, or in Safari choose File → **Add to Dock** | (a downloadable Mac app is coming) |
+| Mac | [Session-Trainer-Mac.dmg](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Mac.dmg) | Drag to Applications, then **right-click → Open** the first time (not signed by Apple) |
 | Linux | [Session-Trainer-Linux.AppImage](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Linux.AppImage) | Make it executable, then run it |
 | Android | [Session-Trainer-Android.apk](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Android.apk) | Open it on the phone and allow installing from that source |
 | iPhone / iPad | Open the [site](https://jet596.github.io/open-session-trainer/) in Safari | Share → **Add to Home Screen** |
