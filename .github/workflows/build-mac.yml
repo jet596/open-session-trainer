@@ -1,0 +1,63 @@
+# GitHub's Mac build machines are sometimes all busy. Every 4 hours this checks whether the latest
+# release has the Mac app; if not, it tries to build it, attaches it, and adds the Mac download link.
+# Once the Mac app is there, each check takes a few seconds and does nothing.
+name: Build Mac app
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */4 * * *'
+permissions:
+  contents: write
+concurrency: build-mac
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      need: ${{ steps.c.outputs.need }}
+      tag: ${{ steps.c.outputs.tag }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "${{ github.repository }}" --json tagName --jq .tagName || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$tag" ] && ! gh release view "$tag" -R "${{ github.repository }}" --json assets --jq '.assets[].name' | grep -q 'Session-Trainer-Mac.dmg'; then
+            echo "need=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "need=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  mac:
+    needs: check
+    if: needs.check.outputs.need == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: gh release upload "${{ needs.check.outputs.tag }}" dist/Session-Trainer-Mac.dmg --clobber -R "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  link:
+    needs: mac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/add_mac_link.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html README.md sw.js
+          git diff --cached --quiet || { git commit -m "Add the Mac app download"; git push; }
