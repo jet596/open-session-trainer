@@ -32,7 +32,7 @@ jobs:
   mac:
     needs: check
     if: needs.check.outputs.need == 'true'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 40
     defaults:
       run:
