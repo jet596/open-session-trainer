@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Session trainer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#b8f5d0">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Trainer">
+<meta name="description" content="A futures trading practice tool that replays the first 15 minutes of real NQ, ES, CL, GC and Bitcoin futures opens, in real time or faster, with the date and time hidden. The trader buys, sells and flattens on a candlestick chart, then sees the session revealed with entry and exit markers, a per-trade table and an automatic analysis. An automatic trading report tracks win rate, profit factor, expectancy, drawdown and an equity curve, with breakdowns by open, side, timing, hold time and mood. Similar to a bar replay simulator or an automatic trading journal.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0c0b);--ink:light-dark(#0a0c0b,#f1f4f2);--mute:light-dark(#5d6661,#97a29c);--line:light-dark(#e3e7e4,#1f2522);--card:light-dark(#f5f7f6,#121614);--mint:#b8f5d0;--up:light-dark(#08844e,#5be39a);--down:light-dark(#cc3333,#ff6b6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(hover:none){.kbd{display:none}}
+.up{color:var(--up)}.down{color:var(--down)}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--mint);color:#0a0c0b;position:sticky;top:0;z-index:4}
+header .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding-block:max(10px,env(safe-area-inset-top)) 10px}
+header h1{font-size:20px}
+.tabs{display:flex;gap:4px;background:rgba(10,12,11,.08);border-radius:12px;padding:4px;margin-inline-end:auto}
+.tabs a{min-height:40px;display:flex;align-items:center;gap:6px;padding:0 18px;border-radius:9px;color:#0a0c0b;text-decoration:none;font-weight:600}
+.tabs a[aria-current=page]{background:#0a0c0b;color:var(--mint)}
+.tabs a:focus-visible{outline:3px solid #0a0c0b;outline-offset:2px}
+#revdot{background:#cc3333;color:#fff;border-radius:999px;font-size:12px;padding:1px 7px;line-height:1.4}
+.stat{display:flex;flex-direction:column}
+.stat small{font-size:12px;opacity:.75}
+.stat b{font-family:"Space Grotesk",sans-serif;font-size:18px}
+.stats-row{display:flex;gap:20px}
+.game,#quick,#result,#impbox{scroll-margin-top:76px}
+@media(max-width:600px){.game,#quick,#result,#impbox{scroll-margin-top:112px}header h1{display:none}.tabs{flex:1}.tabs a{flex:1;justify-content:center}.stats-row{width:100%;justify-content:space-between}.stat b{font-size:16px}}
+</style>
+<header>
+  <div class="wrap">
+    <h1>Session trainer</h1>
+    <nav class="tabs" aria-label="Views"><a href="#train" id="tab-train">Train</a><a href="#review" id="tab-review">Review <span id="revdot" hidden></span></a></nav>
+    <div class="stats-row">
+      <div class="stat"><small>Sessions</small><b id="hn">0</b></div>
+      <div class="stat"><small>Total P&amp;L</small><b id="ht">$0</b></div>
+      <div class="stat"><small>Left in deck</small><b id="hd">–</b></div>
+    </div>
+  </div>
+</header>
+
+<style>
+.game{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding-block:20px}
+@media(max-width:900px){.game{grid-template-columns:minmax(0,1fr)}}
+.hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.hud div{background:var(--card);border-radius:10px;padding:8px 12px}
+.hud small{display:block;font-size:13px;color:var(--mute)}
+.hud b{font-family:"Space Grotesk",sans-serif;font-size:22px}
+@media(max-width:600px){.hud{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#chart{display:block;width:100%;height:480px;background:var(--card);border-radius:12px;touch-action:pan-y;cursor:grab}
+#chart:active{cursor:grabbing}
+.chartwrap{position:relative}
+.zoom{position:absolute;top:8px;right:78px;display:flex;gap:4px}
+.zoom button{min-height:32px;min-width:32px;padding:0 10px;font-size:16px;line-height:1;opacity:.85;background:var(--bg)}
+@media(max-width:600px){#chart{height:340px}}
+.bar{height:8px;background:var(--line);border-radius:4px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0}
+#prog{background:var(--mute)}#risk{background:var(--down)}
+.barl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.side{display:flex;flex-direction:column;gap:14px}
+.box{background:var(--card);border-radius:12px;padding:16px}
+.box h2{font-size:18px;margin-bottom:10px}
+.field{display:grid;gap:4px;margin-bottom:10px}
+.field label{font-size:13px;color:var(--mute)}
+select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;width:100%}
+#start,#next{background:#0a0c0b;color:var(--mint);border-color:#0a0c0b}
+#start{width:100%}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(#start,#next){background:var(--mint);color:#0a0c0b}}
+:root[data-theme=dark] :is(#start,#next){background:var(--mint);color:#0a0c0b}
+.trade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#buy{background:var(--up);color:#fff;border:0}
+#sell{background:var(--down);color:#fff;border:0}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.sizer{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.sizer label{font-size:13px;color:var(--mute);white-space:nowrap}
+.sizer select{flex:1}
+.inst{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:14px;padding-block:12px;background:var(--card);border-radius:12px;border:1px solid var(--line)}
+.inst p{margin:0;font-size:15px;flex:1 1 260px}
+.inst-b{display:flex;gap:8px}
+#inst-go{background:var(--mint);color:#0a0c0b;border-color:var(--mint)}
+.pace{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:6px;margin-bottom:6px}
+.pace span{font-size:13px;color:var(--mute);margin-inline-end:4px}
+.pace button{min-height:40px;font-weight:600}
+.pace button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.spd{font-weight:600;color:var(--ink);margin-inline-start:6px}
+.spd.fast{color:var(--mute)}
+details.setup summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+/* on phones and narrow windows the trade controls dock to the bottom of the screen during a session */
+@media(max-width:900px){
+  body.live #tradebox{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;border-radius:16px 16px 0 0;padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-shadow:0 -6px 24px rgba(0,0,0,.25);border-top:1px solid var(--line)}
+  body.live #tradebox h2,body.live #tradebox .keys{display:none}
+  body.live #tradebox .trade button{min-height:56px;font-size:18px}
+  body.live{padding-bottom:calc(210px + env(safe-area-inset-bottom))}
+}
+/* result card after each session */
+.quick{background:var(--card);border-radius:12px;padding:16px;margin-top:12px;border:2px solid var(--line)}
+.qtop{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+#reveal{margin:0;font-size:14px}
+#rbig{font-family:"Space Grotesk",sans-serif;font-size:40px;line-height:1;margin:4px 0}
+#rline{margin:0;font-size:14px}
+.qbtns{display:flex;flex-wrap:wrap;gap:8px}
+#next{min-height:52px;font-size:17px;padding:0 22px}
+#qtake{margin:12px 0 0;font-weight:600}
+.qmood{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.qmood>span{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{background:var(--bg);font-weight:500;padding:0 12px;min-height:40px}
+.chips button[aria-pressed=true]{background:var(--mint);color:#0a0c0b;border-color:var(--mint)}
+#jsaved{font-size:13px;color:var(--mute);margin:0}
+/* full detail of one session */
+#result{padding-bottom:28px}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 28px;background:var(--card);border-radius:12px;padding:18px}
+@media(max-width:800px){.detail{grid-template-columns:minmax(0,1fr)}}
+.detail h3{font-size:18px;margin-bottom:8px}
+.detail .full{grid-column:1/-1}
+#analysis{margin:0;padding-inline-start:20px;font-size:15px}
+#analysis li{margin:6px 0}
+#jnote{width:100%;min-height:72px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:inherit;padding:10px 12px;font:16px/1.5 Inter,system-ui,sans-serif;resize:vertical}
+</style>
+<div id="v-train">
+<div id="install" class="wrap inst" hidden><p><b>Use it as an app.</b> <span id="inst-t"></span></p><div class="inst-b"><button id="inst-go" hidden>Install</button><button id="inst-x">Not now</button></div></div>
+<main class="wrap game">
+  <section>
+    <div class="hud">
+      <div><small>Session</small><b id="sname">Hidden</b></div>
+      <div><small>Price</small><b id="price">–</b></div>
+      <div><small>Position</small><b id="posv">Flat</b></div>
+      <div><small>Session P&amp;L</small><b id="rpnl">$0</b></div>
+    </div>
+    <div class="chartwrap"><canvas id="chart" aria-label="Candlestick chart of the current session. Scroll or pinch to zoom, drag to move back in time."></canvas>
+      <div class="zoom" aria-label="Chart view"><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zlast" hidden>Latest ›</button></div></div>
+    <div id="quick" class="quick" hidden aria-live="polite">
+      <div class="qtop">
+        <div><p class="mute" id="reveal"></p><p id="rbig">$0</p><p class="mute" id="rline"></p></div>
+        <div class="qbtns"><button id="next">Next session<span class="kbd" aria-hidden="true">&nbsp;· Space</span></button><button id="more" aria-expanded="false" aria-controls="result">Details</button><button id="backrev" hidden>Back to review</button></div>
+      </div>
+      <p id="qtake"></p>
+      <div class="qmood"><span id="jl-mood">How did you feel?</span><div class="chips" role="group" aria-labelledby="jl-mood"></div><p id="jsaved" aria-live="polite"></p></div>
+    </div>
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <div class="barl"><span>Session progress <b id="spd" class="spd"></b></span><span id="progv">–</span></div>
+    <div class="bar" aria-hidden="true"><i id="risk"></i></div>
+    <div class="barl"><span>Max loss used</span><span id="riskv">$0</span></div>
+    <p class="keys">On the chart: ▲ long entry · ▼ short entry · ● exit. The dashed line joining them is green for a winner, red for a loser.</p>
+  </section>
+
+  <aside class="side">
+    <div class="box">
+      <div class="sizer"><label for="mkt">Market</label><select id="mkt"></select></div>
+      <div class="pace" role="group" aria-labelledby="pace-l"><span id="pace-l">Pace</span>
+        <button type="button" data-p="live" aria-pressed="true">Live</button><button type="button" data-p="quick" aria-pressed="false">Quick</button></div>
+      <p class="keys" id="pace-d" style="margin:0 0 10px"></p>
+      <button id="start">Deal a random session</button>
+      <details class="setup" style="margin-top:8px"><summary>Setup</summary>
+      <div class="field"><label for="maxl">Max loss per session ($)</label><input id="maxl" type="number" min="50" step="50" value="1000"></div>
+      <div class="field"><label for="prep">Study time before the open</label>
+        <select id="prep"><option value="0">None, start right away</option><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="-1">Until I press Start</option></select></div>
+      <div class="field"><label for="which">Deal from</label>
+        <select id="which"><option value="" selected>Both opens (hidden)</option><option value="Morning">NY open only</option><option value="Evening">Evening open only</option></select></div>
+      <p class="keys" style="margin-top:0">Each session is the first 15 minutes of the chosen market after the NY open (9:30) or the evening open (6pm), after 3 hours of lead-in. The date and which open stay hidden until it ends.</p>
+      </details>
+    </div>
+    <div class="box" id="tradebox">
+      <h2>Trade</h2>
+      <div class="sizer"><label for="size">Size</label>
+        <select id="size"></select></div>
+      <div class="trade">
+        <button id="buy" disabled>Buy</button>
+        <button id="sell" disabled>Sell</button>
+        <button id="flat" disabled>Flatten</button>
+      </div>
+      <div class="row" style="margin-top:8px;display:flex;gap:8px"><button id="pause" disabled style="flex:1">Pause</button><button id="skip" disabled style="flex:1">Skip 1 min</button></div>
+      <p class="keys"><span class="kbd">Keys: B buy · S sell · F flatten · P pause · K skip 1 min (only while flat) · + and − zoom, ← → scroll, 0 reset view · [ and ] size down and up · Space next session · 1–6 log your state. </span>Size can change between trades, including mid-session. Buying while short (or selling while long) closes the position.</p>
+    </div>
+  </aside>
+</main>
+
+<section id="result" class="wrap" hidden>
+  <div class="detail">
+    <div><h3>Session analysis</h3><ul id="analysis"></ul></div>
+    <div><h3><label for="jnote">Note</label></h3><textarea id="jnote" placeholder="Anything worth remembering about this one?"></textarea></div>
+    <div class="full" id="ttable">
+      <h3>Trades</h3>
+      <table class="stack"><thead><tr><th>#</th><th>Side</th><th>Entry time (ET)</th><th>Held</th><th>Entry → exit</th><th>P&amp;L</th><th>Best open</th><th>Worst open</th></tr></thead><tbody id="tbody"></tbody></table>
+    </div>
+  </div>
+</section>
+</div>
+
+<style>
+.stats{padding-block:24px 0}
+.stats h2{font-size:32px;margin-bottom:6px}
+.sub{font-size:22px;margin:28px 0 8px}
+.since{background:var(--card);border-radius:12px;padding:12px 16px;margin:14px 0 0}
+.focus{background:#0a0c0b;color:#f1f4f2;border:2px solid var(--mint);border-radius:16px;padding:20px 22px;margin:16px 0}
+.focus small{display:block;color:var(--mint);font-weight:600;font-size:13px;margin-bottom:6px}
+.focus p{margin:0;font-size:19px;line-height:1.4}
+.focus p+p{margin-top:8px;font-size:15px;color:#c9d2cd}
+.coach{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:800px){.coach{grid-template-columns:minmax(0,1fr)}}
+.coach>div{background:var(--card);border-radius:12px;padding:16px;border-top:4px solid}
+.coach .good{border-color:var(--up)}.coach .bad{border-color:var(--down)}
+.coach h3{font-size:18px;margin-bottom:6px}
+.coach ul{margin:0;padding-inline-start:20px}
+.coach li{margin:8px 0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis div{background:var(--card);border-radius:12px;padding:14px}
+.kpis small{display:block;color:var(--mute);font-size:13px}
+.kpis b{font-family:"Space Grotesk",sans-serif;font-size:26px;display:block}
+.kpis span{font-size:13px;color:var(--mute)}
+.eq{background:var(--card);border-radius:12px;padding:14px}
+.eq h3{font-size:18px}
+#eq{display:block;width:100%;height:200px;margin-top:8px}
+details.more{margin-top:24px;border-top:1px solid var(--line)}
+details.more>summary{cursor:pointer;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;min-height:56px;display:flex;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:500;font-size:13px}
+tr.gh th{color:var(--ink);font-size:15px;font-weight:600;padding-top:20px}
+.foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding-block:20px 40px;color:var(--mute);font-size:13px}
+</style>
+<div id="v-review" hidden>
+<section class="wrap stats">
+  <h2>Review</h2>
+  <p class="mute" style="margin:0">Built automatically from every trade you take.</p>
+  <div class="sizer" style="max-width:320px;margin:12px 0 0"><label for="rmkt">Show</label><select id="rmkt"><option value="">All markets</option></select></div>
+  <p class="since" id="since" hidden></p>
+  <div class="focus" id="focus"></div>
+  <div class="coach" id="coach">
+    <div class="good"><h3>Doing right</h3><ul id="right"></ul></div>
+    <div class="bad"><h3>Costing you</h3><ul id="wrong"></ul></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="eq"><h3>Equity curve</h3><canvas id="eq" aria-label="Cumulative P&amp;L after each session"></canvas></div>
+  <h3 class="sub">Session log</h3>
+  <table class="stack">
+    <thead><tr><th>Session</th><th>Size</th><th>P&amp;L</th><th>Trades</th><th>Day type</th><th>Takeaway</th><th>State &amp; note</th><th>Chart</th></tr></thead>
+    <tbody id="hbody"><tr><td colspan="8" class="mute">No sessions yet. Deal one in Train.</td></tr></tbody>
+  </table>
+  <details class="more"><summary>All numbers and breakdowns</summary>
+    <div class="kpis" id="kpis2"></div>
+    <p class="mute" style="margin:0 0 10px">Per trade. Profit factor is gross wins divided by gross losses. Above 1 makes money.</p>
+    <table class="stack"><thead><tr><th>Group</th><th>Trades</th><th>Win rate</th><th>P&amp;L</th><th>Avg per trade</th><th>Profit factor</th></tr></thead><tbody id="bbody"></tbody></table>
+  </details>
+  <div class="foot">
+    <div><span id="dsrc">Real futures 1-minute bars (Yahoo Finance). Moves inside each bar are estimated from its open, high, low and close, so fills are approximate. One tick of slippage per side, no commissions.</span><br><b id="sync" style="font-weight:600">Your history is saved on this device. Export it to back it up or move it to another device.</b></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button id="exp">Export history</button><button id="imp">Import history</button><button id="reset">Reset stats</button></div>
+  </div>
+  <div id="syncbox" class="box" style="margin-bottom:16px">
+    <h3 style="font-size:18px;margin-bottom:6px">Sync across devices</h3>
+    <p id="syst" class="mute" style="margin:0 0 10px" aria-live="polite"></p>
+    <div id="syoff">
+      <details style="margin-bottom:10px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">How to set it up (once per device)</summary>
+        <ol style="margin:6px 0 10px;padding-inline-start:20px">
+          <li>On GitHub, open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+          <li>Name it something like "Trainer sync" and pick an expiry.</li>
+          <li>Under <b>Account permissions</b>, set <b>Gists</b> to <b>Read and write</b>. Leave everything else alone, so the key can't touch your repositories.</li>
+          <li>Generate it, copy it, and paste it below. Use the same key on each device.</li>
+        </ol>
+        <p class="mute" style="margin:0">Your history is kept in a secret gist on your account. The key is stored only on this device.</p>
+      </details>
+      <div class="field"><label for="sytok">GitHub access key</label><input id="sytok" type="password" autocomplete="off" spellcheck="false" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;width:100%"></div>
+      <button id="sygo">Connect</button>
+    </div>
+    <div id="syon" hidden><div style="display:flex;flex-wrap:wrap;gap:8px"><button id="synow">Sync now</button><button id="syout">Disconnect this device</button></div></div>
+  </div>
+  <div id="impbox" class="box" hidden style="margin-bottom:16px">
+    <p style="margin-top:0">Import a history file exported from this app on another device, or paste what the Claude version's <b>Copy history for the app</b> button gave you. Sessions you already have are skipped.</p>
+    <div class="field"><label for="impfile">History file</label><input id="impfile" type="file" accept=".json,application/json"></div>
+    <div class="field"><label for="imptext">Or paste it here</label><textarea id="imptext" rows="4" style="width:100%;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:inherit;padding:10px;font:14px/1.4 ui-monospace,monospace"></textarea></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="impgo">Import</button><button id="impno">Cancel</button></div>
+    <p id="impmsg" class="mute" style="margin-bottom:0" aria-live="polite"></p>
+  </div>
+  <div id="confirm" class="box" hidden style="margin-bottom:40px">
+    <p style="margin-top:0">Reset all stats and reshuffle the deck? This deletes every logged session on this device. It can't be undone, so export first if you want a copy.</p>
+    <div style="display:flex;gap:8px"><button id="yes">Yes, reset</button><button id="no">Cancel</button></div>
+  </div>
+</section>
+</div>
+
+<script>
+{
+let SLIP = 0.25, DEC = 2; const TICKS = 60; // 60 price updates per 1-minute bar: one tick is one second of market time
+// estimated path inside a bar: open → nearer extreme → other extreme → close, with small wiggles kept inside the bar's range
+function barPath(b){
+  const [o, h, l, c] = b, legs = (h - o) < (o - l) ? [o, h, l, c] : [o, l, h, c], out = [];
+  const lens = [20, 20, 20];
+  for (let s = 0; s < 3; s++){
+    const a = legs[s], z = legs[s + 1], n = lens[s];
+    for (let i = 0; i < n; i++){
+      const f = (i + 1) / n;
+      let p = a + (z - a) * f;
+      if (i < n - 1) p += (Math.random() - 0.5) * Math.max(0.5, (h - l) * 0.15);
+      out.push(Math.max(l, Math.min(h, +(Math.round(p / SLIP) * SLIP).toFixed(DEC))));
+    }
+  }
+  out[out.length - 1] = c;
+  out[0] = o;
+  return out;
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => { const r = Math.round(v); return (r < 0 ? '−$' : '$') + Math.abs(r).toLocaleString(); };
+const sgn = v => v > 0 ? '+' : '';
+const pts = v => { const s = (+(Math.round(v / SLIP) * SLIP).toFixed(DEC)).toString(); return s + (s === '1' ? ' pt' : ' pts'); };
+const px = v => (+v).toFixed(DEC);
+const pct = v => Math.round(v * 100) + '%';
+const pfx = v => v === Infinity ? 'No losses' : v.toFixed(2);
+const dur = s => s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's';
+// clock time of a tick inside a session (the session starts at 9:30 or 18:00 ET)
+const clock = (k, tick) => { const s = (k === 'Morning' ? 570 : 1080) * 60 + tick, H = Math.floor(s / 3600); return (H > 12 ? H - 12 : H) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+
+let SESS = [];
+const KEY = 'open-trainer-v1';
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+if (!S || !Array.isArray(S.hist)) S = {seen: [], hist: []};
+if (!Array.isArray(S.seen)) S.seen = [];
+// everything is saved on this device; Export/Import moves it between devices
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (typeof queueSync === 'function') queueSync(); };
+const newKey = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// every session gets a stable key and a timestamp, so imports can skip sessions already here
+{ let ch = false; const base = Date.now(); S.hist.forEach((h, i) => { if (!h.key){ h.key = newKey() + i; ch = true; } if (!h.ts){ h.ts = base - (i + 1) * 1000; ch = true; } }); if (ch) save(); }
+// the analysis is stored as HTML: allow only its own list and bold tags back in
+const safeA = a => esc(a).replace(/&lt;(\/?)(li|b)&gt;/g, '<$1$2>');
+
+let G = null, raf = 0, prev = 0, EQ = [0];
+const VW = {n: null, off: 0, len: 0, cur: 0}; // chart view, see draw()
+const MOODS = ['Calm', 'Confident', 'Hesitant', 'FOMO', 'Revenge', 'Bored'];
+let JH = null; // the log entry the state and note belong to
+
+// a saved trade: [dir, entry bar, entry price, exit bar, exit price, P&L, best open pts, worst open pts, entry tick, exit tick, $ per point]
+const tradeOf = (t, h) => ({d: t[0], eb: t[1], ep: t[2], xb: t[3], xp: t[4], pnl: t[5], mfe: t[6], mae: t[7], ek: t[8] ?? t[1] * TICKS, xk: t[9] ?? t[3] * TICKS, pv: t[10] || h.pv || 10, h});
+
+function deal(){
+  if (!SESS.length || (G && G.run)) return;
+  // deal an unseen session (by date and open, so days added by the daily update join the deck)
+  const set = deckSet(), seen = new Set(S.seen);
+  let pool = set.filter(s => !seen.has(sid(s)));
+  if (!pool.length){ const ids = new Set(set.map(sid)); S.seen = S.seen.filter(x => !ids.has(x)); pool = set; }
+  const s = pool[Math.floor(Math.random() * pool.length)], idx = SESS.indexOf(s);
+  S.seen.push(sid(s)); save(); useMkt(s.m);
+  const path = [];
+  for (const b of s.b) for (const p of barPath(b)) path.push(p);
+  G = {s, idx, path, k: 0, acc: 0, pos: 0, entry: 0, real: 0, out: false, run: true, paused: false,
+       pace: PACE, pv: +$('size').value, tpv: +$('size').value, max: Math.max(50, +$('maxl').value || 1000), log: [], tr: null};
+  $('result').hidden = true; $('quick').hidden = true; $('backrev').hidden = true; details(false); JH = null; resetView();
+  view('train');
+  { const t = +$('prep').value; G.prep = t !== 0; G.prepEnd = t < 0 ? Infinity : performance.now() + t * 1000; }
+  $('sname').textContent = 'Hidden';
+  buttons(); stats(); prev = performance.now(); wake(true);
+  if (matchMedia('(max-width: 900px)').matches) document.querySelector('.game').scrollIntoView({block: 'start'});
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+}
+const sid = s => (s.m && s.m !== 'NQ' ? s.m + '|' : '') + s.d + '|' + s.k;
+const deckSet = () => { const w = $('which').value; return SESS.filter(s => !w || s.k === w); };
+function deckLeft(){ const set = deckSet(), seen = new Set(S.seen), n = set.filter(s => !seen.has(sid(s))).length; return (n || set.length) + ' of ' + set.length; }
+// keep the screen on during a session, and pause if the app goes to the background
+let lock = null;
+async function wake(on){
+  try {
+    if (on && !lock && 'wakeLock' in navigator){ lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); }
+    else if (!on && lock){ const l = lock; lock = null; await l.release(); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && G && G.run && !G.paused){ G.paused = true; buttons(); }
+  if (document.visibilityState === 'visible' && G && G.run) wake(true);
+});
+const bar = () => Math.floor(G.k / TICKS);
+// seconds of screen time per bar: the chosen speed while in a trade, that many times faster while flat
+const QUICK = 3; // fast-forward while flat in Quick pace: see the README for why it isn't higher
+const rate = () => G && !G.pos && G.pace === 'quick' ? 60 / QUICK : 60;
+let PACE = 'live';
+try { if (localStorage.getItem('ot-pace') === 'quick') PACE = 'quick'; } catch (e) {}
+function paceUI(){
+  for (const b of document.querySelectorAll('.pace button')){ b.setAttribute('aria-pressed', b.dataset.p === PACE); b.disabled = !!(G && G.run); }
+  $('pace-d').textContent = PACE === 'live' ? 'Real time the whole session, like the real open. Best for practice that carries over.' : 'Plays 3× while you\'re flat, real time once you\'re in. More sessions per hour, but entries come a little later than live.';
+}
+function spd(){
+  const e = $('spd'); if (!G || !G.run){ e.textContent = ''; return; }
+  if (G.prep){ const s = Math.ceil((G.prepEnd - performance.now()) / 1000); e.textContent = isFinite(s) ? '· study the chart, starts in ' + Math.max(0, s) + 's' : '· study the chart, press Start now when ready'; e.className = 'spd'; return; }
+  const x = 60 / rate(), t = x <= 1 ? 'real time' : x + '×';
+  e.textContent = '· ' + (G.paused ? 'paused' : (G.pos ? 'in a trade, ' : 'flat, ') + t); e.className = 'spd' + (G.pos || G.paused ? '' : ' fast');
+}
+// each market: name, Yahoo data file, tick (also the slippage per side), price decimals, contract sizes as [$ per point, label]
+const MKT = {
+  NQ: {name: 'Nasdaq-100 (NQ)', tick: 0.25, dec: 2, sizes: [[2, '1 MNQ'], [4, '2 MNQ'], [6, '3 MNQ'], [10, '5 MNQ'], [20, '1 NQ'], [40, '2 NQ']]},
+  ES: {name: 'S&P 500 (ES)', tick: 0.25, dec: 2, sizes: [[5, '1 MES'], [10, '2 MES'], [15, '3 MES'], [25, '5 MES'], [50, '1 ES'], [100, '2 ES']]},
+  CL: {name: 'Crude oil (CL)', tick: 0.01, dec: 2, sizes: [[100, '1 MCL'], [200, '2 MCL'], [300, '3 MCL'], [500, '5 MCL'], [1000, '1 CL'], [2000, '2 CL']]},
+  GC: {name: 'Gold (GC)', tick: 0.1, dec: 1, sizes: [[10, '1 MGC'], [20, '2 MGC'], [30, '3 MGC'], [50, '5 MGC'], [100, '1 GC'], [200, '2 GC']]},
+  BTC: {name: 'Bitcoin (BTC)', tick: 5, dec: 0, sizes: [[0.1, '1 MBT'], [0.2, '2 MBT'], [0.3, '3 MBT'], [0.5, '5 MBT'], [5, '1 BTC'], [10, '2 BTC']]}
+};
+const mOf = h => MKT[h && h.m] ? h.m : 'NQ';
+const sizeName = (pv, m) => { const z = MKT[m || CM].sizes.find(x => x[0] === pv); return z ? z[1] : '$' + pv + '/pt'; };
+const ALLSIZES = [].concat(...Object.values(MKT).map(x => x.sizes.map(z => z[1])));
+function useMkt(m){ SLIP = MKT[m].tick; DEC = MKT[m].dec; }
+const $pv = (v, m) => v >= 1 ? '$' + v : '$' + v.toFixed(2);
+let CM = 'NQ'; try { if (MKT[localStorage.getItem('ot-mkt')]) CM = localStorage.getItem('ot-mkt'); } catch (e) {}
+const DATA = {}, LOADING = {};
+function loadMkt(m){
+  if (DATA[m]) return Promise.resolve(DATA[m]);
+  return LOADING[m] = LOADING[m] || fetch('data/' + m + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { d.forEach(x => { x.m = m; }); return DATA[m] = d; });
+}
+function sizeOpts(){
+  const z = $('size'), keep = (() => { try { return localStorage.getItem('ot-size-' + CM); } catch (e) { return null; } })();
+  z.innerHTML = MKT[CM].sizes.map(([v, l]) => '<option value="' + v + '">' + l + ' (' + $pv(v) + '/pt)</option>').join('');
+  if (keep && MKT[CM].sizes.some(x => String(x[0]) === keep)) z.value = keep;
+}
+function showMkt(){
+  SESS = DATA[CM] || [];
+  const d = SESS;
+  $('dsrc').textContent = d.length ? 'Real ' + MKT[CM].name + ' futures 1-minute bars (Yahoo Finance), ' + d.length + ' sessions from ' + d[0].d + ' to ' + d[d.length - 1].d + ', with new days added daily. Moves inside each bar are estimated from its open, high, low and close, so fills are approximate. One tick (' + MKT[CM].tick + ') of slippage per side, no commissions.' : 'Loading ' + MKT[CM].name + ' sessions…';
+  stats(); buttons(); draw();
+}
+function pickMkt(m){
+  CM = m; try { localStorage.setItem('ot-mkt', m); } catch (e) {}
+  sizeOpts(); SESS = DATA[CM] || []; showMkt();
+  loadMkt(m).then(() => { if (CM === m) showMkt(); }).catch(() => { $('dsrc').textContent = 'Could not load the ' + MKT[m].name + ' data. Refresh to try again.'; });
+}
+const cur = () => G.path[Math.min(G.k, G.path.length - 1)];
+const equity = () => G.real + (G.pos ? (cur() - G.entry) * G.pos * G.tpv : 0);
+
+function closeTrade(p, stopped){
+  const tr = G.tr;
+  const pv = G.tpv;
+  G.real += (p - G.entry) * G.pos * pv - SLIP * pv; G.pos = 0;
+  if (tr){ tr.xb = bar(); tr.xk = G.k; tr.xp = p; tr.pts = (p - tr.ep) * tr.d; tr.pnl = tr.pts * pv - 2 * SLIP * pv; tr.stopped = stopped; G.log.push(tr); G.tr = null; }
+}
+function act(d){
+  if (!G || !G.run || G.out || G.paused) return;
+  const p = cur();
+  if (G.pos && (d === 0 || d === -G.pos)) closeTrade(p, false);
+  else if (!G.pos && d){ G.tpv = +$('size').value; G.pos = d; G.entry = p; G.real -= SLIP * G.tpv; G.tr = {d, eb: bar(), ek: G.k, ep: p, mfe: 0, mae: 0, pv: G.tpv}; }
+  buttons(); hud(); draw();
+}
+function startNow(){ if (!G || !G.prep) return; G.prep = false; G.paused = false; prev = performance.now(); buttons(); }
+function skip(){
+  if (!G || !G.run || G.pos || G.paused || G.out) return;
+  G.k = Math.min(G.path.length - 1, G.k + TICKS);
+  G.acc = 0; hud(); draw();
+}
+
+function loop(now){
+  if (!G || !G.run) return;
+  if (G.prep){ if (now >= G.prepEnd) startNow(); else { prev = now; spd(); raf = requestAnimationFrame(loop); return; } }
+  if (!G.paused){
+    const per = rate() / TICKS;
+    G.acc += Math.min(0.25, (now - prev) / 1000); // a long gap between frames never fast-forwards the session
+    while (G.acc >= per && G.k < G.path.length - 1){
+      G.acc -= per; G.k++;
+      if (G.tr){ const u = (cur() - G.tr.ep) * G.tr.d; if (u > G.tr.mfe) G.tr.mfe = u; if (u < G.tr.mae) G.tr.mae = u; }
+      if (!G.out && equity() <= -G.max){ closeTrade(cur(), true); G.real = -G.max; G.out = true; break; }
+    }
+  }
+  prev = now;
+  hud(); draw();
+  if (G.out || G.k >= G.path.length - 1) return finish();
+  raf = requestAnimationFrame(loop);
+}
+
+function analyze(pnl){
+  const b = G.s.b, o = b[0][0], c = b[b.length - 1][3];
+  let hi = -Infinity, lo = Infinity; for (const x of b){ hi = Math.max(hi, x[1]); lo = Math.min(lo, x[2]); }
+  const net = c - o, range = hi - lo, type = Math.abs(net) / range >= 0.5 ? 'Trend' : 'Chop';
+  const L = G.log, out = [];
+  out.push('The session moved <b>' + (net >= 0 ? '+' : '−') + pts(Math.abs(net)) + '</b> open to close inside a ' + pts(range) + ' range: a ' + type.toLowerCase() + ' session.');
+  let take = '';
+  if (!L.length){ out.push('No trades. Sitting out can be the right call, but you only learn from the sessions you trade.'); take = 'No trades'; }
+  else {
+    const wins = L.filter(t => t.pnl > 0), losses = L.filter(t => t.pnl <= 0);
+    const withT = L.filter(t => t.d === Math.sign(net)).length;
+    out.push('<b>' + L.length + ' trade' + (L.length > 1 ? 's' : '') + '</b>: ' + wins.length + ' won, ' + losses.length + ' lost. ' + withT + ' of ' + L.length + ' went with the session\'s direction (' + (net > 0 ? 'up' : 'down') + ').');
+    const best = L.reduce((a, t) => a + Math.max(0, t.mfe), 0);
+    const kept = L.reduce((a, t) => a + Math.max(0, Math.min(t.pts, t.mfe)), 0);
+    const leak = best - kept > best * 0.6 && best - kept >= 10;
+    if (best >= 2) out.push('At their best, your trades were up <b>' + pts(best) + '</b> combined. You kept ' + pts(kept) + (leak ? ', so most of the open profit leaked out before your exits.' : '.'));
+    const heat = Math.min(...L.map(t => t.mae));
+    const hot = L.reduce((a, t) => t.mae * t.pv < a.mae * a.pv ? t : a, L[0]);
+    if (heat < 0) out.push('Worst drawdown inside a single trade: <b>' + pts(-hot.mae) + '</b> (' + money(-hot.mae * hot.pv) + ').');
+    let slow = false;
+    if (wins.length && losses.length){
+      const hw = wins.reduce((a, t) => a + t.xk - t.ek, 0) / wins.length, hl = losses.reduce((a, t) => a + t.xk - t.ek, 0) / losses.length;
+      slow = hl > hw * 1.3;
+      out.push(slow ? 'You held losers (' + dur(Math.round(hl)) + ' avg) longer than winners (' + dur(Math.round(hw)) + '). Cutting losers faster is the quickest fix.' : 'You cut losers (' + dur(Math.round(hl)) + ' avg) at least as fast as you held winners (' + dur(Math.round(hw)) + '). That\'s the right way around.');
+    }
+    let rev = 0; for (let k = 1; k < L.length; k++) if (L[k - 1].pnl < 0 && L[k].ek - L[k - 1].xk <= 120) rev++;
+    if (rev) out.push('<b>' + rev + ' re-entr' + (rev > 1 ? 'ies' : 'y') + '</b> within 2 minutes of a losing exit. Fast re-entries after a loss are often tilt.');
+    out.push('First entry came ' + dur(L[0].ek) + ' into the session.');
+    if (L.length >= 8) out.push('Slippage alone cost ' + money(L.reduce((a, t) => a + 2 * SLIP * t.pv, 0)) + ' over ' + L.length + ' trades.');
+    const used = [...new Set(L.map(t => t.pv))];
+    if (used.length > 1){ const big = L.filter(t => t.pv === Math.max(...used)), bs = big.reduce((a, t) => a + t.pnl, 0); out.push('You changed size during the session. Your ' + sizeName(Math.max(...used)) + ' trades made <b>' + sgn(bs) + money(bs) + '</b>.'); }
+    if (G.out) out.push('Max loss ended your session ' + (b.length - 1 - L[L.length - 1].xb) + ' minutes early.');
+    take = G.out ? 'Max loss hit' : rev ? 'Re-entered after a loss' : leak ? 'Gave back open profit' : slow ? 'Held losers too long' : pnl > 0 ? 'Clean session' : 'Small loss, controlled';
+  }
+  return {html: out.map(x => '<li>' + x + '</li>').join(''), take, type, dir: Math.sign(net)};
+}
+
+function finish(){
+  if (G.pos){ G.paused = false; act(0); }
+  G.run = false; wake(false);
+  const pnl = Math.round(G.out ? -G.max : G.real);
+  const an = analyze(pnl);
+  const d = new Date(G.s.d + 'T12:00:00');
+  const when = d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'});
+  const used = [...new Set(G.log.map(t => t.pv))].sort((a, b) => a - b);
+  const size = !used.length ? sizeName(+$('size').value) : used.length === 1 ? sizeName(used[0]) : sizeName(used[0]) + ' to ' + sizeName(used[used.length - 1]);
+  const rec = {key: newKey(), ts: Date.now(), id: sid(G.s), m: G.s.m, i: G.idx, k: G.s.k, when, size, pv: used.length ? used[used.length - 1] : +$('size').value, mx: G.max, pnl, n: G.log.length, type: an.type, dir: an.dir, take: an.take, out: G.out, pace: G.pace, a: an.html,
+    t: G.log.map(t => [t.d, t.eb, t.ep, t.xb, t.xp, Math.round(t.pnl), t.mfe, t.mae, t.ek, t.xk, t.pv]), j: {}};
+  S.hist.unshift(rec);
+  S.hist = S.hist.slice(0, 1000); save();
+  $('sname').textContent = G.s.k === 'Morning' ? 'NY open' : 'Evening open';
+  showResult(rec); resetView();
+  buttons(); stats(); draw();
+  $('quick').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
+// the full analysis, trade table and note for the session on screen
+function details(open){
+  $('more').setAttribute('aria-expanded', open);
+  $('more').textContent = open ? 'Hide details' : 'Details';
+  $('result').hidden = !open || !JH;
+}
+
+function showResult(h){
+  useMkt(mOf(h));
+  const name = h.k === 'Morning' ? 'NY open' : 'Evening open';
+  $('reveal').textContent = mOf(h) + ' ' + name + ' · ' + h.when + ' · ' + (h.k === 'Morning' ? '9:30–9:45 AM' : '6:00–6:15 PM') + ' ET';
+  const big = $('rbig'); big.textContent = sgn(h.pnl) + money(h.pnl); big.className = h.pnl >= 0 ? 'up' : 'down';
+  $('qtake').textContent = h.take || '';
+  $('rline').textContent = h.n + ' trade' + (h.n === 1 ? '' : 's') + ' at ' + h.size + ' · ' + h.type + ' session';
+  $('analysis').innerHTML = h.a ? safeA(h.a) : '<li>This session was played before the analysis was saved with the log, so only its result is shown.</li>';
+  const T = (h.t || []).map(t => tradeOf(t, h));
+  $('ttable').hidden = !T.length;
+  $('tbody').innerHTML = T.map((t, i) => '<tr><td>' + (i + 1) + '</td><td class="' + (t.d > 0 ? 'up' : 'down') + '">' + (t.d > 0 ? 'Long' : 'Short') + '</td><td>' + clock(h.k, t.ek) + '</td><td>' + dur(t.xk - t.ek) + '</td><td>' + px(t.ep) + ' → ' + px(t.xp) + '</td><td class="' + (t.pnl > 0 ? 'up' : 'down') + '">' + sgn(t.pnl) + money(t.pnl) + '</td><td>' + (t.mfe == null ? '–' : '+' + pts(t.mfe)) + '</td><td>' + (t.mae == null ? '–' : t.mae < 0 ? '−' + pts(-t.mae) : pts(0)) + '</td></tr>').join('');
+  JH = h; jshow();
+  $('quick').hidden = false;
+  details($('more').getAttribute('aria-expanded') === 'true');
+}
+// reopen a logged session: full chart with its trades marked, plus its analysis, trades and state
+async function review(h){
+  if (G && G.run) return;
+  const m = mOf(h); useMkt(m);
+  let set = []; try { set = await loadMkt(m); } catch (e) {}
+  const s = h.id ? set.find(x => sid(x) === h.id) : null;
+  view('train'); details(true); showResult(h); $('backrev').hidden = false;
+  if (!s){ $('analysis').insertAdjacentHTML('beforeend', '<li>This session is no longer in the data set, so its chart can\'t be shown.</li>'); return; }
+  const path = []; for (const b of s.b) for (const p of barPath(b)) path.push(p);
+  G = {s, idx: set.indexOf(s), path, k: path.length - 1, acc: 0, pos: 0, entry: 0, real: h.pnl, out: !!h.out, run: false, paused: false,
+       pv: h.pv, tpv: h.pv, max: h.mx || 1000, tr: null, log: (h.t || []).map(t => tradeOf(t, h))};
+  $('sname').textContent = 'Review'; resetView();
+  buttons(); hud(); draw();
+  scrollTo({top: 0, behavior: 'smooth'});
+}
+function jshow(){
+  const j = (JH && JH.j) || {};
+  for (const b of document.querySelectorAll('.chips button')) b.setAttribute('aria-pressed', j.mood === b.dataset.v);
+  $('jnote').value = j.note || '';
+  $('jsaved').textContent = '';
+}
+function setMood(v){
+  if (!JH) return;
+  JH.j = JH.j || {};
+  JH.j.mood = JH.j.mood === v ? '' : v; JH.u = Date.now();
+  save(); jshow(); stats(); $('jsaved').textContent = 'Saved';
+}
+
+
+function buttons(){
+  const live = G && G.run;
+  document.body.classList.toggle('live', !!live);
+  $('start').disabled = !!live || !(DATA[CM] || []).length;
+  for (const id of ['buy', 'sell', 'flat']) $(id).disabled = !live || G.out || G.paused || !!G.prep;
+  $('pause').disabled = !live;
+  $('skip').disabled = !live || !!G.pos || G.paused || G.out || !!G.prep;
+  $('pause').textContent = live && G.prep ? 'Start now' : live && G.paused ? 'Resume' : 'Pause';
+  $('maxl').disabled = !!live;
+  $('size').disabled = !!(live && G.pos);
+  $('mkt').disabled = !!live;
+  spd(); if ($('pace-d')) paceUI();
+}
+function hud(){
+  if (!G) return;
+  const p = cur();
+  $('price').textContent = px(p);
+  const pv = $('posv');
+  pv.textContent = G.out ? 'Out' : G.pos ? (G.pos > 0 ? 'Long @ ' : 'Short @ ') + px(G.entry) : 'Flat';
+  pv.className = G.pos > 0 ? 'up' : G.pos < 0 ? 'down' : '';
+  const e = G.out ? -G.max : equity();
+  const r = $('rpnl'); r.textContent = sgn(e) + money(e); r.className = e >= 0 ? 'up' : 'down';
+  const prog = G.k / (G.path.length - 1);
+  $('prog').style.width = (prog * 100) + '%';
+  $('progv').textContent = Math.round(prog * 100) + '%';
+  const used = Math.max(0, Math.min(1, -e / G.max));
+  $('risk').style.width = (used * 100) + '%';
+  $('riskv').textContent = money(Math.max(0, -e)) + ' of ' + money(G.max);
+}
+
+// ---------- automatic report ----------
+function summ(T){
+  let gw = 0, gl = 0, w = 0;
+  for (const t of T){ if (t.pnl > 0){ gw += t.pnl; w++; } else gl -= t.pnl; }
+  const n = T.length, l = n - w;
+  return {n, w, l, win: n ? w / n : 0, pnl: gw - gl, avg: n ? (gw - gl) / n : 0, aw: w ? gw / w : 0, al: l ? gl / l : 0, pf: gl ? gw / gl : gw ? Infinity : 0};
+}
+// each group: name, how to bucket a trade, bucket order
+const BK = [
+  ['Open', t => t.h.k === 'Morning' ? 'NY open' : 'Evening open', ['NY open', 'Evening open']],
+  ['Day type', t => t.h.type, ['Trend', 'Chop']],
+  ['Side', t => t.d > 0 ? 'Long' : 'Short', ['Long', 'Short']],
+  ['Session direction', t => t.h.dir ? (t.d === t.h.dir ? 'With the session' : 'Against the session') : null, ['With the session', 'Against the session']],
+  ['Entry time', t => t.ek < 180 ? 'First 3 min' : t.ek < 360 ? 'Minutes 3–6' : t.ek < 600 ? 'Minutes 6–10' : 'Minutes 10–15', ['First 3 min', 'Minutes 3–6', 'Minutes 6–10', 'Minutes 10–15']],
+  ['Hold time', t => { const s = t.xk - t.ek; return s < 30 ? 'Under 30s' : s < 120 ? '30s–2 min' : s < 300 ? '2–5 min' : '5 min or more'; }, ['Under 30s', '30s–2 min', '2–5 min', '5 min or more']],
+  ['After a loss', t => t.re ? 'Within 2 min of a losing exit' : 'Other entries', ['Within 2 min of a losing exit', 'Other entries']],
+  ['Market', t => mOf(t.h), Object.keys(MKT)],
+  ['Size', t => sizeName(t.pv, mOf(t.h)), ALLSIZES],
+  ['Pace', t => t.h.pace === 'live' ? 'Live pace' : t.h.pace === 'quick' ? 'Quick pace' : null, ['Live pace', 'Quick pace']],
+  ['State', t => (t.h.j && t.h.j.mood) || null, MOODS]
+];
+const HF = () => { const f = $('rmkt') && $('rmkt').value; return f ? S.hist.filter(h => mOf(h) === f) : S.hist; };
+function allTrades(){
+  const T = [];
+  for (const h of HF()) if (h.t) h.t.forEach((x, i) => {
+    const t = tradeOf(x, h);
+    if (i){ const p = tradeOf(h.t[i - 1], h); t.re = p.pnl < 0 && t.ek - p.xk <= 120; }
+    T.push(t);
+  });
+  return T;
+}
+// ---------- coaching: what's working, what's costing you, and one thing to focus on ----------
+// each finding: key (to follow it across reviews), good or bad, impact in $ (for ranking), the evidence, and what to do about it.
+// vals holds each measured number, so a later review can show how it moved.
+const ACT = {
+  'Open': k => 'Trade the ' + k + ' at your smallest size, or skip it, until it turns green.',
+  'Market': k => 'Pause ' + k + ' and practise the markets that are working, or drop to one micro contract.',
+  'Day type': k => 'In the first minutes, if the open looks like ' + (k === 'Trend' ? 'a trend, stop fading it' : 'chop, take one trade at most') + '.',
+  'Side': k => 'Only take ' + k.toLowerCase() + 's when the session is clearly moving that way.',
+  'Session direction': k => k === 'Against the session' ? 'Stop fading the move. Trade with the direction the session is going.' : 'Your with-the-move entries are losing. Wait for a pullback before joining.',
+  'Entry time': k => 'Stay flat during ' + k.toLowerCase() + ' of the session.',
+  'Size': k => 'Stop trading ' + k + ' for now. Drop back to the size that works for you.',
+  'Pace': k => k === 'Quick pace' ? 'Train at Live pace. Fast-forward is costing you, most likely on late entries.' : 'Live pace is the realistic number and it\'s losing. Stay at Live pace until it turns green.',
+  'State': k => 'When you feel ' + k + ', sit the session out or trade one micro contract.'
+};
+function coach(T, H, lo){
+  const min = lo ? 2 : 3, items = [], vals = {};
+  const W = T.filter(t => t.pnl > 0), L = T.filter(t => t.pnl <= 0);
+  const hold = t => t.xk - t.ek, avg = (a, f) => a.reduce((s, x) => s + f(x), 0) / a.length;
+  // cutting losers
+  if (W.length >= min && L.length >= min){
+    const hw = avg(W, hold), hl = avg(L, hold), r = hl / Math.max(1, hw);
+    vals.hold = {v: r, up: false, txt: 'losers held ' + r.toFixed(1) + '× as long as winners'};
+    const late = L.filter(t => hold(t) > hw), cost = -late.reduce((s, t) => s + t.pnl, 0);
+    if (r > 1.3) items.push({key: 'hold', bad: 1, impact: cost * 0.5, title: 'Holding losers too long',
+      why: 'You hold losers ' + dur(Math.round(hl)) + ' on average and winners ' + dur(Math.round(hw)) + '. Losers held past ' + dur(Math.round(hw)) + ' cost you ' + money(cost) + '.',
+      act: 'If a trade isn\'t working by ' + dur(Math.max(15, Math.round(hw))) + ', get out.'});
+    else if (r <= 1) items.push({key: 'hold', bad: 0, impact: 50, title: 'Cutting losers quickly', why: 'Losers last ' + dur(Math.round(hl)) + ' on average, winners ' + dur(Math.round(hw)) + '. That\'s the right way round.'});
+  }
+  // size of wins against losses
+  if (W.length >= min && L.length >= min){
+    const aw = avg(W, t => t.pnl), al = -avg(L, t => t.pnl), r = aw / Math.max(1, al);
+    vals.rr = {v: r, up: true, txt: 'average win ' + r.toFixed(1) + '× average loss'};
+    const win = W.length / T.length;
+    if (r < 1 && r * win < (1 - win)) items.push({key: 'rr', bad: 1, impact: (al - aw) * W.length, title: 'Wins smaller than losses',
+      why: 'Your average win is ' + money(aw) + ' and your average loss is ' + money(al) + '. At a ' + pct(win) + ' win rate that loses money.',
+      act: 'Let winners run to at least the size of your average loss (' + money(al) + ') before taking them.'});
+    else if (r >= 1.5) items.push({key: 'rr', bad: 0, impact: (aw - al) * W.length, title: 'Big winners, small losers', why: 'Your average win (' + money(aw) + ') is ' + r.toFixed(1) + '× your average loss (' + money(al) + ').'});
+  }
+  // open profit kept
+  const M = T.filter(t => t.mfe != null && t.mfe > 0);
+  if (M.length >= min){
+    const best = M.reduce((s, t) => s + t.mfe * t.pv, 0), kept = M.reduce((s, t) => s + Math.max(0, Math.min((t.xp - t.ep) * t.d, t.mfe)) * t.pv, 0), r = kept / best;
+    vals.keep = {v: r, up: true, txt: pct(r) + ' of open profit kept'};
+    if (r < 0.4) items.push({key: 'keep', bad: 1, impact: (best - kept) * 0.3, title: 'Giving back open profit',
+      why: 'Your trades were up ' + money(best) + ' at their best and you kept ' + money(kept) + ' (' + pct(r) + ').',
+      act: 'Once a trade is up a few points, move your mental stop to break-even and take profit into the next push.'});
+    else if (r >= 0.6) items.push({key: 'keep', bad: 0, impact: kept * 0.3, title: 'Banking your profit', why: 'You keep ' + pct(r) + ' of the open profit your trades reach.'});
+  }
+  // re-entries soon after a losing exit
+  const R = T.filter(t => t.re);
+  if (R.length >= 2){
+    const s = summ(R);
+    vals.re = {v: s.avg, up: true, money: 1, txt: 'quick re-entries averaged ' + sgn(s.avg) + money(s.avg)};
+    if (s.pnl < 0) items.push({key: 're', bad: 1, impact: -s.pnl, title: 'Jumping back in after a loss',
+      why: R.length + ' trades came within 2 minutes of a losing exit and lost ' + money(-s.pnl) + ' together.',
+      act: 'After a losing trade, take your hands off for 2 minutes before the next entry.'});
+    else if (s.pnl > 0 && R.length >= 3) items.push({key: 're', bad: 0, impact: s.pnl * 0.5, title: 'Resetting well after losses', why: 'Trades taken soon after a loss made ' + money(s.pnl) + '. A loss isn\'t knocking you off.'});
+  }
+  // max loss hits
+  const out = H.filter(h => h.out);
+  if (H.length >= (lo ? 1 : 3)){
+    vals.out = {v: out.length / H.length, up: false, txt: 'max loss hit in ' + pct(out.length / H.length) + ' of sessions'};
+    if (out.length) items.push({key: 'out', bad: 1, impact: -out.reduce((s, h) => s + h.pnl, 0) * 0.5, title: 'Hitting max loss',
+      why: 'You hit your max loss in ' + out.length + ' of ' + H.length + ' sessions, for ' + money(-out.reduce((s, h) => s + h.pnl, 0)) + '.',
+      act: 'Two losing trades in a row ends the session for you. Press Next.'});
+  }
+  // busy sessions vs quiet ones
+  const busy = H.filter(h => h.n >= 4), calm = H.filter(h => h.n >= 1 && h.n <= 2);
+  if (busy.length >= min && calm.length >= min){
+    const b = avg(busy, h => h.pnl), c = avg(calm, h => h.pnl);
+    vals.busy = {v: b, up: true, money: 1, txt: 'sessions with 4+ trades averaged ' + sgn(b) + money(b)};
+    if (b < c && b < 0) items.push({key: 'busy', bad: 1, impact: (c - b) * busy.length, title: 'Overtrading',
+      why: 'Sessions with 4 or more trades average ' + money(b) + '. Sessions with 1 or 2 average ' + sgn(c) + money(c) + '.',
+      act: 'Cap yourself at 3 trades per session.'});
+    else if (b > c && b > 0) items.push({key: 'busy', bad: 0, impact: (b - c) * busy.length, title: 'Pressing when it\'s working', why: 'Your busier sessions (4+ trades) average ' + sgn(b) + money(b) + '.'});
+  }
+  // groups: where the edge is and where it leaks
+  for (const [g, f, ord] of BK){
+    if (g === 'After a loss' || g === 'Hold time') continue; // covered by the re-entry and cutting-losers checks
+    for (const k of ord){
+      const x = T.filter(t => f(t) === k);
+      if (x.length < min || x.length === T.length) continue;
+      const s = summ(x), key = 'b:' + g + ':' + k, name = g === 'State' ? 'Feeling ' + k : k;
+      vals[key] = {v: s.avg, up: true, money: 1, txt: name.toLowerCase() + ' trades averaged ' + sgn(s.avg) + money(s.avg)};
+      if (s.pnl < 0 && s.avg < 0) items.push({key, bad: 1, impact: -s.pnl, title: name + ' (' + g.toLowerCase() + ')',
+        why: s.n + ' trades, ' + pct(s.win) + ' winners, ' + money(s.pnl) + ' in total (' + money(s.avg) + ' a trade).', act: ACT[g] ? ACT[g](k) : 'Cut back on ' + k + ' trades.'});
+      else if (s.pnl > 0 && s.pf >= 1.3) items.push({key, bad: 0, impact: s.pnl, title: name + ' (' + g.toLowerCase() + ')',
+        why: s.n + ' trades, ' + pct(s.win) + ' winners, ' + sgn(s.pnl) + money(s.pnl) + ' in total.'});
+    }
+  }
+  // getting better or worse
+  if (H.length >= 15){
+    const a = avg(H.slice(0, 10), h => h.pnl), b = avg(H.slice(10), h => h.pnl);
+    if (a > b + 20 && a > 0) items.push({key: 'trend', bad: 0, impact: (a - b) * 5, title: 'Improving', why: 'Your last 10 sessions average ' + sgn(a) + money(a) + ', up from ' + sgn(b) + money(b) + ' before.'});
+  }
+  const bad = items.filter(i => i.bad).sort((a, b) => b.impact - a.impact), good = items.filter(i => !i.bad).sort((a, b) => b.impact - a.impact);
+  return {bad, good, vals};
+}
+// how a measured number moved: better, worse, or about the same
+function moved(was, now){
+  const d = now.v - was.v, tol = now.money ? 15 : Math.abs(was.v) * 0.1 + 0.02;
+  if (Math.abs(d) <= tol) return 'about the same';
+  return (d > 0) === now.up ? 'better' : 'worse';
+}
+let RV; try { RV = JSON.parse(localStorage.getItem('ot-review')) || {}; } catch (e) { RV = {}; }
+function renderCoach(){
+  const H = HF(), T = allTrades();
+  if (T.length < 5){
+    $('focus').innerHTML = '<small>Your focus</small><p>Play a few sessions first.</p><p>Coaching starts after 5 trades. You have ' + T.length + ' so far.</p>';
+    $('coach').hidden = true; $('since').hidden = true; return null;
+  }
+  const C = coach(T, H);
+  $('coach').hidden = false;
+  const li = (x, act) => '<li><b>' + esc(x.title) + '.</b> ' + esc(x.why) + (act && x.act ? ' <span class="mute">' + esc(x.act) + '</span>' : '') + '</li>';
+  $('right').innerHTML = C.good.slice(0, 3).map(x => li(x)).join('') || '<li class="mute">Nothing stands out as a strength yet. Keep playing.</li>';
+  $('wrong').innerHTML = C.bad.slice(0, 3).map(x => li(x, true)).join('') || '<li class="mute">No leaks stand out. Keep doing what you\'re doing.</li>';
+  const F = C.bad[0];
+  $('focus').innerHTML = F ? '<small>Your focus for the next 10 sessions</small><p>' + esc(F.act) + '</p><p>Why: ' + esc(F.why) + '</p>'
+    : '<small>Your focus</small><p>Keep doing what\'s working' + (C.good[0] ? ': ' + esc(C.good[0].title.toLowerCase()) : '') + '.</p><p>Nothing is clearly costing you money right now.</p>';
+  return {C, F};
+}
+// "since your last review": what the sessions played since then say, and whether the focus you were given moved
+function since(R){
+  const fresh = S.hist.filter(h => h.ts > (RV.ts || 0));
+  if (!RV.ts || !fresh.length){ $('since').hidden = !RV.last; if (RV.last) $('since').innerHTML = RV.last; return; }
+  const tot = fresh.reduce((s, h) => s + h.pnl, 0), g = fresh.filter(h => h.pnl > 0).length;
+  let html = '<b>Since your last review:</b> ' + fresh.length + ' session' + (fresh.length === 1 ? '' : 's') + ', <span class="' + (tot >= 0 ? 'up' : 'down') + '">' + sgn(tot) + money(tot) + '</span>, ' + g + ' green.';
+  if (RV.focus){
+    const Tn = []; for (const h of fresh) if (h.t) h.t.forEach((x, i) => { const t = tradeOf(x, h); if (i){ const p = tradeOf(h.t[i - 1], h); t.re = p.pnl < 0 && t.ek - p.xk <= 120; } Tn.push(t); });
+    const now = coach(Tn, fresh, true).vals[RV.focus.key];
+    html += ' Your focus was <b>' + esc(RV.focus.title.toLowerCase()) + '</b>: ' + (now ? 'before, ' + esc(RV.focus.txt) + '; since then, ' + esc(now.txt) + ' (' + moved(RV.focus, now) + ').' : 'not enough trades since then to tell yet.');
+  }
+  $('since').innerHTML = html; $('since').hidden = false;
+  RV.last = html;
+}
+function markReviewed(R){
+  RV.ts = Date.now();
+  if (R && R.F && R.C.vals[R.F.key]){ const v = R.C.vals[R.F.key]; RV.focus = {key: R.F.key, title: R.F.title, v: v.v, up: v.up, money: v.money, txt: v.txt}; }
+  else delete RV.focus;
+  try { localStorage.setItem('ot-review', JSON.stringify(RV)); } catch (e) {}
+  badge();
+}
+function badge(){
+  const n = S.hist.filter(h => h.ts > (RV.ts || 0)).length, d = $('revdot');
+  d.textContent = n; d.setAttribute('aria-label', n + ' new session' + (n === 1 ? '' : 's'));
+  d.hidden = !n || !$('v-review').hidden;
+}
+// tabs
+function view(name){
+  const rev = name === 'review';
+  if (rev && G && G.run && !G.paused){ G.paused = true; buttons(); }
+  $('v-train').hidden = rev; $('v-review').hidden = !rev;
+  $(rev ? 'tab-review' : 'tab-train').setAttribute('aria-current', 'page'); $(rev ? 'tab-train' : 'tab-review').removeAttribute('aria-current');
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  if (rev){ stats(); const R = renderCoach(); since(R); markReviewed(R); drawEq(); scrollTo(0, 0); }
+  else { draw(); badge(); }
+}
+addEventListener('hashchange', () => view(location.hash === '#review' ? 'review' : 'train'));
+function stats(){
+  const H = HF(), n = H.length, tot = H.reduce((a, h) => a + h.pnl, 0), w = H.filter(h => h.pnl > 0).length;
+  $('hn').textContent = n;
+  const ht = $('ht'); ht.textContent = sgn(tot) + money(tot);
+  $('hd').textContent = (DATA[CM] || []).length ? deckLeft() : '–';
+  const T = allTrades(), A = summ(T);
+  // equity curve and drawdown, oldest session first
+  let run = 0, peak = 0, dd = 0; EQ = [0];
+  for (const h of H.slice().reverse()){ run += h.pnl; EQ.push(run); peak = Math.max(peak, run); dd = Math.max(dd, peak - run); }
+  const K = [
+    ['Net P&L', n ? sgn(tot) + money(tot) : '–', n ? n + ' session' + (n === 1 ? '' : 's') : 'No sessions yet', n ? (tot >= 0 ? 'up' : 'down') : 'mute'],
+    ['Trade win rate', A.n ? pct(A.win) : '–', A.n ? A.w + ' of ' + A.n + ' trades' : 'No trades yet'],
+    ['Profit factor', A.n ? pfx(A.pf) : '–', 'Gross wins ÷ gross losses', A.n ? (A.pf >= 1 ? 'up' : 'down') : 'mute'],
+    ['Expectancy', A.n ? sgn(A.avg) + money(A.avg) : '–', 'Average P&L per trade', A.n ? (A.avg >= 0 ? 'up' : 'down') : 'mute'],
+    ['Max drawdown', n ? (dd ? money(-dd) : '$0') : '–', 'Peak to trough, by session', dd ? 'down' : 'mute'],
+    ['Green sessions', n ? pct(w / n) : '–', n ? w + ' of ' + n : 'No sessions yet'],
+    ['Avg per session', n ? sgn(tot / n) + money(tot / n) : '–', 'Net P&L ÷ sessions', n ? (tot >= 0 ? 'up' : 'down') : 'mute'],
+    ['Average win', A.w ? money(A.aw) : '–', A.w ? A.w + ' winners' : 'No winners yet', A.w ? 'up' : 'mute'],
+    ['Average loss', A.l ? money(-A.al) : '–', A.l ? A.l + ' losers' : 'No losers yet', A.l ? 'down' : 'mute']
+  ];
+  const kp = K => K.map(([a, b, c, cl]) => '<div><small>' + a + '</small><b class="' + (cl || '') + '">' + b + '</b><span>' + c + '</span></div>').join('');
+  $('kpis').innerHTML = kp(K.slice(0, 4)); $('kpis2').innerHTML = kp(K.slice(4));
+  const rows = [];
+  for (const [g, f, ord] of BK){
+    const part = [];
+    for (const k of ord){
+      const x = T.filter(t => f(t) === k); if (!x.length) continue;
+      const s = summ(x);
+      part.push('<tr><td>' + esc(k) + '</td><td>' + s.n + '</td><td>' + pct(s.win) + '</td><td class="' + (s.pnl >= 0 ? 'up' : 'down') + '">' + sgn(s.pnl) + money(s.pnl) + '</td><td>' + sgn(s.avg) + money(s.avg) + '</td><td>' + pfx(s.pf) + '</td></tr>');
+    }
+    if (part.length) rows.push('<tr class="gh"><th colspan="6">' + esc(g) + '</th></tr>' + part.join(''));
+  }
+  $('bbody').innerHTML = rows.join('') || '<tr><td colspan="6" class="mute">Take a few trades and the breakdown fills in.</td></tr>';
+  const live = !!(G && G.run);
+  $('hbody').innerHTML = n ? H.map((h, i) => {
+    const j = h.j || {}, note = j.note ? (j.note.length > 90 ? j.note.slice(0, 90) + '…' : j.note) : '';
+    return '<tr><td>' + esc(mOf(h) + ' ' + (h.k === 'Morning' ? 'NY open' : 'Evening open') + ', ' + h.when) + '</td><td>' + esc(h.size) + '</td><td class="' + (h.pnl >= 0 ? 'up' : 'down') + '">' + sgn(h.pnl) + money(h.pnl) + '</td><td>' + esc(h.n) + '</td><td>' + esc(h.type) + '</td><td>' + esc(h.take) + '</td><td>' + esc(j.mood || '') + (note ? (j.mood ? '<br>' : '') + '<span class="mute">' + esc(note) + '</span>' : '') + '</td><td><button type="button" class="rv" data-h="' + esc(h.key) + '"' + (live || !SESS.length ? ' disabled' : '') + '>Review</button></td></tr>';
+  }).join('') : '<tr><td colspan="8" class="mute">No sessions yet. Deal one in Train.</td></tr>';
+  drawEq(); badge();
+  if (!$('v-review').hidden) renderCoach();
+}
+
+// ---------- equity curve ----------
+const ev = $('eq'), ex = ev.getContext('2d');
+function drawEq(){
+  const w = ev.clientWidth, h = ev.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!w) return;
+  if (ev.width !== Math.round(w * dpr) || ev.height !== Math.round(h * dpr)){ ev.width = Math.round(w * dpr); ev.height = Math.round(h * dpr); }
+  ex.setTransform(dpr, 0, 0, dpr, 0, 0); ex.clearRect(0, 0, w, h);
+  const mute = getComputedStyle($('progv')).color, up = getComputedStyle($('buy')).backgroundColor, dn = getComputedStyle($('sell')).backgroundColor;
+  ex.font = '12px Inter, sans-serif';
+  if (EQ.length < 2){ ex.fillStyle = mute; ex.textAlign = 'center'; ex.fillText('Your equity curve appears after your first session.', w / 2, h / 2); ex.textAlign = 'left'; return; }
+  let hi = Math.max(0, ...EQ), lo = Math.min(0, ...EQ); if (hi === lo) hi += 1;
+  const R = 80, x = i => 4 + i / (EQ.length - 1) * (w - R - 8), y = v => 10 + (hi - v) / (hi - lo) * (h - 20);
+  ex.strokeStyle = mute; ex.globalAlpha = .5; ex.setLineDash([4, 4]);
+  ex.beginPath(); ex.moveTo(0, y(0)); ex.lineTo(w - R, y(0)); ex.stroke(); ex.setLineDash([]); ex.globalAlpha = 1;
+  const last = EQ[EQ.length - 1], c = last >= 0 ? up : dn;
+  ex.strokeStyle = c; ex.lineWidth = 2; ex.lineJoin = 'round';
+  ex.beginPath(); EQ.forEach((v, i) => i ? ex.lineTo(x(i), y(v)) : ex.moveTo(x(i), y(v))); ex.stroke(); ex.lineWidth = 1;
+  ex.fillStyle = c; ex.beginPath(); ex.arc(x(EQ.length - 1), y(last), 3.5, 0, 7); ex.fill();
+  ex.fillText(sgn(last) + money(last), w - R + 6, Math.min(h - 4, Math.max(12, y(last) + 4)));
+  if (Math.abs(y(last) - y(0)) > 16){ ex.fillStyle = mute; ex.fillText('$0', w - R + 6, y(0) + 4); }
+}
+
+// ---------- chart ----------
+const cv = $('chart'), cx = cv.getContext('2d');
+function draw(){
+  const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){ cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cs = getComputedStyle(document.body), mute = getComputedStyle($('progv')).color;
+  const up = getComputedStyle($('buy')).backgroundColor, dn = getComputedStyle($('sell')).backgroundColor;
+  cx.clearRect(0, 0, w, h);
+  cx.font = '12px Inter, sans-serif';
+  if (!G){
+    cx.fillStyle = mute; cx.textAlign = 'center';
+    cx.fillText(SESS.length ? 'Press "Deal a random session" or Space.' : 'Loading sessions…', w / 2, h / 2);
+    cx.textAlign = 'left';
+    return;
+  }
+  // assemble visible bars: context + played session bars (last one forming)
+  const nb = bar(), within = G.k % TICKS;
+  const sb = G.s.b.slice(0, nb).map(x => x.slice());
+  const fb = G.s.b[Math.min(nb, G.s.b.length - 1)];
+  if (nb < G.s.b.length){
+    const seg = G.path.slice(nb * TICKS, nb * TICKS + within + 1);
+    sb.push([seg[0], Math.max(...seg), Math.min(...seg), seg[seg.length - 1], Math.round(fb[4] * (within + 1) / TICKS)]);
+  }
+  const all = G.s.c.map(x => ({x, ctx: true})).concat(sb.map(x => ({x, ctx: false})));
+  const right = 70, volH = Math.min(70, h * 0.15);
+  // live: as much lead-in as fits; after the session or in review: zoom to the session plus 30 min of lead-in.
+  // Once the trader zooms or drags, VW holds the width (bars) and how far back from the newest bar the view ends.
+  const auto = G.run ? Math.max(60, Math.min(all.length, Math.floor((w - right - 8) / 4))) : Math.min(all.length, G.s.b.length + 30);
+  const n = Math.max(15, Math.min(all.length, Math.round(VW.n || auto)));
+  VW.off = Math.max(0, Math.min(all.length - n, VW.off)); VW.len = all.length; VW.cur = n;
+  const start = all.length - VW.off - n, vis = all.slice(start, start + n);
+  $('zlast').hidden = !VW.off;
+  let hi = -Infinity, lo = Infinity, vmax = 1;
+  for (const v of vis){ hi = Math.max(hi, v.x[1]); lo = Math.min(lo, v.x[2]); vmax = Math.max(vmax, v.x[4]); }
+  if (G.pos){ hi = Math.max(hi, G.entry); lo = Math.min(lo, G.entry); }
+  const pad = (hi - lo) * 0.06 + 2; hi += pad; lo -= pad;
+  const cw = (w - right - 8) / n, ph = h - volH - 20;
+  const y = v => 10 + (hi - v) / (hi - lo) * ph;
+  // grid
+  const raw = (hi - lo) / 6, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = mag * ([1, 2, 2.5, 5, 10].find(k => mag * k >= raw) || 10);
+  cx.strokeStyle = mute; cx.fillStyle = mute; cx.lineWidth = 1;
+  for (let v = Math.ceil(lo / step) * step; v < hi; v += step){
+    cx.globalAlpha = .15; cx.beginPath(); cx.moveTo(0, y(v)); cx.lineTo(w - right, y(v)); cx.stroke();
+    cx.globalAlpha = .9; cx.fillText(px(v), w - right + 6, y(v) + 4);
+  }
+  cx.globalAlpha = 1;
+  // session start marker
+  const si = vis.findIndex(v => !v.ctx);
+  if (si > 0){ const x = 4 + si * cw; cx.strokeStyle = mute; cx.setLineDash([4, 4]); cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x, h); cx.stroke(); cx.setLineDash([]); cx.fillText('Session start', x + 4, 14); }
+  vis.forEach((v, k) => {
+    const [o, hh, ll, c, vol] = v.x, x = 4 + k * cw + cw / 2, isUp = c >= o;
+    cx.strokeStyle = cx.fillStyle = isUp ? up : dn;
+    cx.globalAlpha = v.ctx ? .4 : 1;
+    cx.beginPath(); cx.moveTo(x, y(hh)); cx.lineTo(x, y(ll)); cx.stroke();
+    const bw = Math.max(1, cw * .7), top = y(Math.max(o, c)), bh = Math.max(1, Math.abs(y(o) - y(c)));
+    cx.fillRect(x - bw / 2, top, bw, bh);
+    cx.globalAlpha = v.ctx ? .2 : .45;
+    const vh = vol / vmax * volH; cx.fillRect(x - bw / 2, h - 4 - vh, bw, vh);
+  });
+  cx.globalAlpha = 1;
+  // trade markers: ▲/▼ at entry, ● at exit, dashed line coloured by result
+  const base = G.s.c.length - start, bg = getComputedStyle(cv).backgroundColor;
+  cx.save(); cx.beginPath(); cx.rect(0, 0, w - right, h); cx.clip();
+  const xAt = b => 4 + (base + b) * cw + cw / 2;
+  const TR = G.tr ? G.log.concat([Object.assign({open: true}, G.tr)]) : G.log;
+  for (const t of TR){
+    const xe = xAt(t.eb), ye = y(t.ep);
+    if (!t.open){
+      const xx = xAt(t.xb), yx = y(t.xp), c = t.pnl > 0 ? up : dn;
+      cx.strokeStyle = c; cx.lineWidth = 1.5; cx.setLineDash([4, 3]);
+      cx.beginPath(); cx.moveTo(xe, ye); cx.lineTo(xx, yx); cx.stroke(); cx.setLineDash([]);
+      cx.fillStyle = bg; cx.lineWidth = 2; cx.beginPath(); cx.arc(xx, yx, 4.5, 0, 7); cx.fill(); cx.stroke();
+      if (!G.run){ cx.fillStyle = c; cx.textAlign = 'center'; cx.fillText(sgn(t.pnl) + money(t.pnl), xx, Math.max(12, yx - 10)); cx.textAlign = 'left'; }
+    }
+    cx.fillStyle = t.d > 0 ? up : dn; cx.strokeStyle = bg; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(xe, ye); cx.lineTo(xe - 6, ye + 11 * t.d); cx.lineTo(xe + 6, ye + 11 * t.d); cx.closePath(); cx.stroke(); cx.fill();
+    cx.lineWidth = 1;
+  }
+  cx.restore();
+  if (G.pos && G.run){
+    hline(G.entry, G.pos > 0 ? up : dn, 'Entry');
+    const stopP = G.entry - (G.max + G.real) / G.tpv * G.pos;
+    if (stopP > lo && stopP < hi) hline(stopP, dn, 'Max loss', true);
+  }
+  const p = cur();
+  cx.fillStyle = cs.color; cx.fillRect(w - right, y(p) - 9, right, 18);
+  cx.fillStyle = cs.backgroundColor; cx.fillText(px(p), w - right + 6, y(p) + 4);
+  function hline(v, c, label, dash){
+    cx.strokeStyle = c; cx.lineWidth = 1.5; if (dash) cx.setLineDash([6, 4]);
+    cx.beginPath(); cx.moveTo(0, y(v)); cx.lineTo(w - right, y(v)); cx.stroke(); cx.setLineDash([]); cx.lineWidth = 1;
+    cx.fillStyle = c; cx.fillText(label, 6, y(v) - 5);
+  }
+}
+const redraw = () => { draw(); drawEq(); };
+// ---------- chart view: zoom (wheel, pinch, buttons, + and -) and move back in time (drag, swipe, arrow keys) ----------
+function zoomBy(f, anchor){
+  if (!G) return;
+  const n0 = VW.cur || 60, n1 = Math.max(15, Math.min(VW.len || n0, Math.round(n0 * f)));
+  const a = anchor == null ? 0.5 : anchor; // 0 = left edge, 1 = right edge: keep the bar under the pointer in place
+  VW.off = Math.max(0, Math.round(VW.off + (n0 - n1) * (1 - a))); VW.n = n1; draw();
+}
+function panBy(bars){ if (!G) return; VW.n = VW.cur; VW.off = Math.max(0, VW.off + Math.round(bars)); draw(); }
+const resetView = () => { VW.n = null; VW.off = 0; };
+cv.addEventListener('wheel', e => {
+  if (!G) return; e.preventDefault();
+  const r = cv.getBoundingClientRect(), a = Math.min(1, (e.clientX - r.left) / Math.max(1, r.width - 70));
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) panBy((e.deltaX || e.deltaY) / -20 * (VW.cur || 60) / 30);
+  else zoomBy(Math.exp(e.deltaY * 0.0015), a);
+}, {passive: false});
+const PT = new Map(); let pinch = null;
+cv.addEventListener('pointerdown', e => { if (!G) return; PT.set(e.pointerId, e.clientX); try { cv.setPointerCapture(e.pointerId); } catch (x) {} pinch = null; });
+cv.addEventListener('pointermove', e => {
+  if (!PT.has(e.pointerId)) return;
+  const r = cv.getBoundingClientRect(), barW = (r.width - 78) / (VW.cur || 60);
+  if (PT.size === 2){
+    PT.set(e.pointerId, e.clientX);
+    const [x1, x2] = [...PT.values()], d = Math.max(20, Math.abs(x1 - x2));
+    if (pinch) zoomBy(pinch / d, Math.min(1, ((x1 + x2) / 2 - r.left) / Math.max(1, r.width - 70)));
+    pinch = d; return;
+  }
+  const dx = e.clientX - PT.get(e.pointerId);
+  if (Math.abs(dx) >= barW){ panBy(dx / barW); PT.set(e.pointerId, e.clientX); }
+});
+const ptEnd = e => { PT.delete(e.pointerId); pinch = null; };
+cv.addEventListener('pointerup', ptEnd); cv.addEventListener('pointercancel', ptEnd);
+$('zin').addEventListener('click', () => zoomBy(0.7, 1));
+$('zout').addEventListener('click', () => zoomBy(1 / 0.7, 1));
+$('zlast').addEventListener('click', () => { VW.off = 0; draw(); });
+const ro = new ResizeObserver(draw); ro.observe(cv);
+const roEq = new ResizeObserver(drawEq); roEq.observe(ev);
+const mq = matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', redraw);
+new MutationObserver(redraw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+
+// ---------- events ----------
+$('start').addEventListener('click', deal);
+$('next').addEventListener('click', deal);
+$('more').addEventListener('click', () => { const open = $('more').getAttribute('aria-expanded') !== 'true'; details(open); if (open) $('result').scrollIntoView({behavior: 'smooth', block: 'start'}); });
+$('backrev').addEventListener('click', () => { location.hash = '#review'; });
+$('buy').addEventListener('click', () => act(G && G.pos === -1 ? 0 : 1));
+$('sell').addEventListener('click', () => act(G && G.pos === 1 ? 0 : -1));
+$('flat').addEventListener('click', () => act(0));
+$('skip').addEventListener('click', skip);
+$('pause').addEventListener('click', () => { if (G && G.run){ if (G.prep) return startNow(); G.paused = !G.paused; buttons(); } });
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('v-train').hidden) return; // keys only drive the Train tab
+  if (e.key === ' ' && e.target.closest && e.target.closest('button, summary, #result')) return;
+  const k = e.key.toLowerCase();
+  if (/^[1-6]$/.test(k) && JH && !(G && G.run)) setMood(MOODS[+k - 1]);
+  else if (k === 'b') $('buy').click(); else if (k === 's') $('sell').click(); else if (k === 'f') $('flat').click();
+  else if (k === 'p') $('pause').click();
+  else if (k === 'k') skip();
+  else if (k === '=' || k === '+') zoomBy(0.7, 1); else if (k === '-') zoomBy(1 / 0.7, 1);
+  else if (k === 'arrowleft') panBy(Math.max(1, (VW.cur || 60) / 6)); else if (k === 'arrowright') panBy(-Math.max(1, (VW.cur || 60) / 6)); else if (k === '0'){ resetView(); draw(); }
+  else if (k === '[' || k === ']'){ const z = $('size'); if (!z.disabled){ z.selectedIndex = Math.max(0, Math.min(z.options.length - 1, z.selectedIndex + (k === ']' ? 1 : -1))); z.dispatchEvent(new Event('change')); } }
+  else if (k === ' ' && G && G.run && G.prep){ e.preventDefault(); startNow(); }
+  else if (k === ' ' && !(G && G.run)){ e.preventDefault(); deal(); }
+});
+$('reset').addEventListener('click', () => { $('confirm').hidden = false; });
+$('no').addEventListener('click', () => { $('confirm').hidden = true; });
+$('yes').addEventListener('click', () => {
+  S = {seen: [], hist: [], cleared: Date.now()}; save(); JH = null; $('result').hidden = true; $('quick').hidden = true; $('confirm').hidden = true;
+  RV = {}; try { localStorage.removeItem('ot-review'); } catch (e) {}
+  stats(); view('review'); });
+
+// state chips and note
+const chips = document.querySelector('.chips');
+chips.innerHTML = MOODS.map((o, i) => '<button type="button" aria-pressed="false" data-v="' + esc(o) + '">' + esc(o) + ' <span class="mute" aria-hidden="true">' + (i + 1) + '</span></button>').join('');
+chips.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMood(b.dataset.v); });
+$('jnote').addEventListener('input', () => {
+  if (!JH) return;
+  const v = $('jnote').value;
+  JH.j = JH.j || {}; JH.j.note = v; JH.u = Date.now(); save(); $('jsaved').textContent = 'Saved';
+});
+$('jnote').addEventListener('change', stats);
+$('hbody').addEventListener('click', e => { const b = e.target.closest('.rv'), h = b && S.hist.find(x => x.key === b.dataset.h); if (h) review(h); });
+
+// remember setup choices between visits
+$('size').addEventListener('change', () => { try { localStorage.setItem('ot-size-' + CM, $('size').value); } catch (e) {} });
+for (const id of ['maxl', 'which', 'prep']){
+  try { const v = localStorage.getItem('ot-' + id); if (v !== null) $(id).value = v; } catch (e) {}
+  $(id).addEventListener('change', () => { try { localStorage.setItem('ot-' + id, $(id).value); } catch (e) {} });
+}
+$('which').addEventListener('change', stats);
+document.querySelector('.pace').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; PACE = b.dataset.p; try { localStorage.setItem('ot-pace', PACE); } catch (x) {} paceUI(); });
+paceUI();
+
+// ---------- backup: export and import ----------
+function stamp(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+$('exp').addEventListener('click', async () => {
+  const name = 'trainer-history-' + stamp() + '.json';
+  const body = JSON.stringify({app: 'session-trainer', v: 1, exported: new Date().toISOString(), hist: S.hist});
+  const file = new File([body], name, {type: 'application/json'});
+  // phones: hand the file to the share sheet (Files, Drive, AirDrop, email); laptops: plain download
+  if (matchMedia('(hover: none)').matches && navigator.canShare && navigator.canShare({files: [file]})){
+    try { await navigator.share({files: [file], title: 'Trainer history'}); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+$('imp').addEventListener('click', () => { $('impbox').hidden = false; $('impmsg').textContent = ''; $('impbox').scrollIntoView({behavior: 'smooth', block: 'center'}); });
+$('impno').addEventListener('click', () => { $('impbox').hidden = true; });
+// keep only the fields a session record has, with the right types
+const num = v => typeof v === 'number' && isFinite(v) ? v : undefined, str = v => typeof v === 'string' ? v.slice(0, 5000) : undefined;
+function cleanRec(h){
+  const r = {key: str(h.key), ts: num(h.ts), u: num(h.u), id: str(h.id), i: num(h.i), k: h.k, when: str(h.when) || '', size: str(h.size) || '', pv: num(h.pv) || 10, mx: num(h.mx),
+    pnl: num(h.pnl), n: num(h.n) || 0, type: h.type === 'Trend' ? 'Trend' : 'Chop', dir: num(h.dir), take: str(h.take) || '', out: h.out === true, m: MKT[h.m] ? h.m : undefined, pace: h.pace === 'quick' || h.pace === 'live' ? h.pace : undefined, a: str(h.a)};
+  if (Array.isArray(h.t)) r.t = h.t.filter(t => Array.isArray(t) && t.length >= 6 && t.slice(0, 6).every(x => num(x) !== undefined)).map(t => t.slice(0, 11).map(x => num(x) ?? null));
+  const j = h.j && typeof h.j === 'object' ? h.j : {};
+  r.j = {mood: MOODS.includes(j.mood) ? j.mood : '', note: str(j.note) || ''};
+  return r;
+}
+$('impgo').addEventListener('click', async () => {
+  const msg = t => { $('impmsg').textContent = t; };
+  let txt = $('imptext').value.trim();
+  const f = $('impfile').files[0];
+  if (f) txt = (await f.text()).trim();
+  if (!txt) return msg('Choose a file or paste your history first.');
+  let data; try { data = JSON.parse(txt); } catch (e) { return msg('That doesn\'t look like a history export. Check that you copied all of it.'); }
+  const list = Array.isArray(data) ? data : data && Array.isArray(data.hist) ? data.hist : null;
+  if (!list) return msg('That doesn\'t look like a history export.');
+  const good = list.filter(h => h && typeof h === 'object' && (h.k === 'Morning' || h.k === 'Evening') && num(h.pnl) !== undefined).map(cleanRec);
+  const have = new Set(S.hist.map(h => h.key)), base = Date.now();
+  let added = 0;
+  // a session saved without a key gets one built from its contents, so importing it twice doesn't duplicate it
+  const hash = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) | 0; return (h >>> 0).toString(36); };
+  good.forEach((r, i) => {
+    if (!r.key) r.key = 'i' + hash([r.k, r.when, r.size, r.pnl, r.n, r.take, r.id].join('|'));
+    if (!r.ts) r.ts = base - (S.hist.length + i + 1) * 1000;
+    if (have.has(r.key)) return;
+    have.add(r.key); S.hist.push(r); added++;
+  });
+  S.hist.sort((a, b) => b.ts - a.ts); S.hist = S.hist.slice(0, 1000); save(); stats();
+  $('imptext').value = ''; $('impfile').value = '';
+  msg('Imported ' + added + ' session' + (added === 1 ? '' : 's') + (good.length - added ? ', skipped ' + (good.length - added) + ' already here.' : '.'));
+});
+
+// ---------- sync across devices: history is kept in a secret gist on the user's own GitHub account ----------
+// Each device connects with a fine-grained access key that has only the Gists permission. Sessions merge by key,
+// the newer edit of a session wins (u = last edit time), and a reset is carried over as a "cleared" time.
+const SYNC_FILE = (KEY.startsWith('open') ? 'open' : 'session') + '-trainer-history.json';
+let SY = {}; try { SY = JSON.parse(localStorage.getItem(KEY + '-sync')) || {}; } catch (e) { SY = {}; }
+const sySave = () => { try { localStorage.setItem(KEY + '-sync', JSON.stringify(SY)); } catch (e) {} };
+const syBody = () => JSON.stringify({app: 'session-trainer', v: 1, cleared: S.cleared || 0, seen: S.seen, hist: S.hist});
+const sySig = X => (X.cleared || 0) + '|' + (X.seen || []).length + '|' + (X.hist || []).map(h => h.key + ':' + (h.u || h.ts)).sort().join(',');
+async function gh(path, opt){
+  opt = opt || {};
+  const r = await fetch('https://api.github.com' + path, Object.assign({}, opt, {cache: 'no-store', headers: Object.assign({Authorization: 'Bearer ' + SY.token, Accept: 'application/vnd.github+json'}, opt.body ? {'Content-Type': 'application/json'} : {})}));
+  if (!r.ok){ const e = new Error('GitHub ' + r.status); e.status = r.status; throw e; }
+  return r.status === 204 ? null : r.json();
+}
+async function syFind(){
+  for (let page = 1; page <= 10; page++){
+    const L = await gh('/gists?per_page=100&page=' + page);
+    const g = L.find(x => x.files && x.files[SYNC_FILE]);
+    if (g) return g.id;
+    if (L.length < 100) break;
+  }
+  const g = await gh('/gists', {method: 'POST', body: JSON.stringify({public: false, description: 'Session trainer history (kept in sync by the app)', files: {[SYNC_FILE]: {content: syBody()}}})});
+  return g.id;
+}
+async function syPull(){
+  const g = await gh('/gists/' + SY.gist), f = g.files && g.files[SYNC_FILE];
+  if (!f) return null;
+  let txt = f.content;
+  if (f.truncated) txt = await (await fetch(f.raw_url, {cache: 'no-store'})).text();
+  return JSON.parse(txt);
+}
+// fold another device's history into this one; returns true if anything here changed
+function syMerge(R){
+  if (!R || !Array.isArray(R.hist)) return false;
+  const before = sySig(S), cl = Math.max(num(S.cleared) || 0, num(R.cleared) || 0), by = new Map();
+  for (const h of S.hist) by.set(h.key, h);
+  for (const x of R.hist){
+    if (!x || typeof x !== 'object' || typeof x.key !== 'string' || (x.k !== 'Morning' && x.k !== 'Evening') || num(x.pnl) === undefined) continue;
+    const r = cleanRec(x), mine = by.get(r.key);
+    if (!mine || (r.u || r.ts || 0) > (mine.u || mine.ts || 0)) by.set(r.key, r);
+  }
+  S.cleared = cl;
+  S.hist = [...by.values()].filter(h => (h.ts || 0) > cl).sort((a, b) => b.ts - a.ts).slice(0, 1000);
+  const seen = new Set(S.seen); for (const x of (Array.isArray(R.seen) ? R.seen : [])) if (typeof x === 'string') seen.add(x);
+  S.seen = [...seen].slice(-3000);
+  if (JH && by.has(JH.key)) JH = by.get(JH.key);
+  return sySig(S) !== before;
+}
+let syBusy = false, syAgain = false, syTimer = 0, syQuiet = false;
+function syStatus(t, bad){ const e = $('syst'); if (e){ e.textContent = t; e.className = bad ? 'down' : 'mute'; } }
+function syUI(){
+  const on = !!(SY.token && SY.gist);
+  $('syoff').hidden = on; $('syon').hidden = !on;
+  $('sync').textContent = on ? 'Your history syncs across your devices through your GitHub account.' : 'Your history is saved on this device. Turn on sync below, or export it to back it up.';
+  if (!on) syStatus('Off. Your history is only on this device.');
+  else if (SY.at) syStatus('On. Last synced ' + new Date(SY.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + '.');
+}
+function syErr(e){
+  if (e && e.status === 401) return 'GitHub didn\'t accept the access key. It may have expired: make a new one and connect again.';
+  if (e && (e.status === 403 || e.status === 404)) return 'That access key can\'t reach your gists. Give it the Gists permission (read and write).';
+  return navigator.onLine === false ? 'Offline. It will sync when you\'re back online.' : 'Couldn\'t reach GitHub. It will try again.';
+}
+async function syncNow(){
+  if (!SY.token || !SY.gist) return;
+  if (syBusy){ syAgain = true; return; }
+  syBusy = true; syStatus('Syncing…');
+  try {
+    const R = await syPull();
+    syQuiet = true;
+    if (R && syMerge(R)){ save(); stats(); if (JH) jshow(); }
+    syQuiet = false;
+    if (!R || sySig(R) !== sySig(S)) await gh('/gists/' + SY.gist, {method: 'PATCH', body: JSON.stringify({files: {[SYNC_FILE]: {content: syBody()}}})});
+    SY.at = Date.now(); sySave(); syUI();
+  } catch (e) { syQuiet = false; syStatus(syErr(e), true); }
+  syBusy = false;
+  if (syAgain){ syAgain = false; syncNow(); }
+}
+function queueSync(){ if (syQuiet || !SY.token || !SY.gist) return; clearTimeout(syTimer); syTimer = setTimeout(syncNow, 1500); }
+$('sygo').addEventListener('click', async () => {
+  const t = $('sytok').value.trim();
+  if (!t) return syStatus('Paste your access key first.', true);
+  SY = {token: t}; syStatus('Connecting…');
+  try { SY.gist = await syFind(); sySave(); $('sytok').value = ''; syUI(); await syncNow(); }
+  catch (e) { SY = {}; syStatus(syErr(e), true); }
+});
+$('synow').addEventListener('click', syncNow);
+$('syout').addEventListener('click', () => { SY = {}; try { localStorage.removeItem(KEY + '-sync'); } catch (e) {} syUI(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+addEventListener('online', syncNow);
+syUI(); syncNow();
+
+// ---------- installable and offline ----------
+// offer to install as an app (own icon, own window, no browser bar) unless it already runs that way
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let deferredInstall = null;
+function instShow(){
+  try { if (standalone || localStorage.getItem('ot-inst-x')) return; } catch (e) {}
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('inst-t').textContent = deferredInstall ? 'Install it to open from your home screen or desktop, full screen, without the browser.'
+    : ios ? 'Tap Share, then Add to Home Screen. It opens full screen, without the browser.'
+    : 'In Chrome or Edge, choose Install from the browser menu or the install icon in the address bar.';
+  $('inst-go').hidden = !deferredInstall; $('install').hidden = false;
+}
+const instHide = () => { $('install').hidden = true; };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; instShow(); });
+addEventListener('appinstalled', () => { deferredInstall = null; instHide(); });
+$('inst-go').addEventListener('click', async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) {} deferredInstall = null; instHide(); });
+$('inst-x').addEventListener('click', () => { try { localStorage.setItem('ot-inst-x', '1'); } catch (e) {} instHide(); });
+setTimeout(instShow, 1500);
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+stats(); buttons(); view(location.hash === '#review' ? 'review' : 'train');
+$('mkt').innerHTML = Object.entries(MKT).map(([k, v]) => '<option value="' + k + '">' + esc(v.name) + '</option>').join('');
+$('mkt').value = CM;
+$('mkt').addEventListener('change', () => pickMkt($('mkt').value));
+$('rmkt').insertAdjacentHTML('beforeend', Object.entries(MKT).map(([k, v]) => '<option value="' + k + '">' + esc(v.name) + '</option>').join(''));
+try { if (MKT[localStorage.getItem('ot-rmkt')]) $('rmkt').value = localStorage.getItem('ot-rmkt'); } catch (e) {}
+$('rmkt').addEventListener('change', () => { try { localStorage.setItem('ot-rmkt', $('rmkt').value); } catch (e) {} stats(); renderCoach(); });
+pickMkt(CM);
+}
+</script>
+</body>
+</html>
