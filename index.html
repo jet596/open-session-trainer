@@ -18,6 +18,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0c0b);--ink:light-dark(#0a0c0b,#f1f4f2);--mute:light-dark(#5d6661,#97a29c);--line:light-dark(#e3e7e4,#1f2522);--card:light-dark(#f5f7f6,#121614);--mint:#b8f5d0;--up:light-dark(#08844e,#5be39a);--down:light-dark(#cc3333,#ff6b6b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
 button,select,input{font:inherit;font-size:16px;color:inherit}
@@ -427,9 +428,11 @@ function loadMkt(m){
   return LOADING[m] = LOADING[m] || fetch('data/' + m + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { d.forEach(x => { x.m = m; }); return DATA[m] = d; });
 }
 function sizeOpts(){
-  const z = $('size'), keep = (() => { try { return localStorage.getItem('ot-size-' + CM); } catch (e) { return null; } })();
+  const z = $('size'), keep = (() => { try { return localStorage.getItem('ot-size2-' + CM); } catch (e) { return null; } })();
   z.innerHTML = MKT[CM].sizes.map(([v, l]) => '<option value="' + v + '">' + l + ' (' + $pv(v) + '/pt)</option>').join('');
+  // default is one full-size (mini) contract: 1 NQ, 1 ES, 1 CL, 1 GC, 1 BTC
   if (keep && MKT[CM].sizes.some(x => String(x[0]) === keep)) z.value = keep;
+  else z.selectedIndex = Math.max(0, MKT[CM].sizes.findIndex(x => !/^\d+ M/.test(x[1])));
 }
 function showMkt(){
   SESS = DATA[CM] || [];
@@ -1052,7 +1055,7 @@ $('jnote').addEventListener('change', stats);
 $('hbody').addEventListener('click', e => { const b = e.target.closest('.rv'), h = b && S.hist.find(x => x.key === b.dataset.h); if (h) review(h); });
 
 // remember setup choices between visits
-$('size').addEventListener('change', () => { try { localStorage.setItem('ot-size-' + CM, $('size').value); } catch (e) {} });
+$('size').addEventListener('change', () => { try { localStorage.setItem('ot-size2-' + CM, $('size').value); } catch (e) {} });
 for (const id of ['maxl', 'which', 'prep']){
   try { const v = localStorage.getItem('ot-' + id); if (v !== null) $(id).value = v; } catch (e) {}
   $(id).addEventListener('change', () => { try { localStorage.setItem('ot-' + id, $(id).value); } catch (e) {} });
@@ -1204,7 +1207,7 @@ syUI(); syncNow();
 
 // ---------- installable and offline ----------
 // offer to install as an app (own icon, own window, no browser bar) unless it already runs that way
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const standalone = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => matchMedia('(display-mode: ' + m + ')').matches) || navigator.standalone === true || /[?&]app=1/.test(location.search);
 let deferredInstall = null;
 function instShow(){
   try { if (standalone || localStorage.getItem('ot-inst-x')) return; } catch (e) {}

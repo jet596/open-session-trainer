@@ -1,7 +1,7 @@
 // Offline support. The app shell is served from cache and refreshed in the background;
 // data/*.json comes from the network first (so daily additions show up) and falls back to the cache offline.
 // Bump VERSION when the app changes so phones pick up the new files.
-const VERSION = 'open-trainer-v1';
+const VERSION = 'open-trainer-v2';
 const DATA = ['NQ', 'ES', 'CL', 'GC', 'BTC'].map(m => 'data/' + m + '.json');
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
