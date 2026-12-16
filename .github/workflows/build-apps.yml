@@ -63,6 +63,8 @@ jobs:
 
   release:
     needs: [desktop, android]
+    # publish what built, even if one platform's machine wasn't available
+    if: ${{ always() && !cancelled() && (needs.android.result == 'success' || needs.desktop.result != 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
