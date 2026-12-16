@@ -101,6 +101,7 @@ select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid va
 .inst{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:14px;padding-block:12px;background:var(--card);border-radius:12px;border:1px solid var(--line)}
 .inst p{margin:0;font-size:15px;flex:1 1 260px}
 .inst-b{display:flex;gap:8px}
+.inst .dl{font-size:14px;color:var(--mute)}.inst .dl a{color:var(--ink);font-weight:600}
 #inst-go{background:var(--mint);color:#0a0c0b;border-color:var(--mint)}
 .pace{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:6px;margin-bottom:6px}
 .pace span{font-size:13px;color:var(--mute);margin-inline-end:4px}
@@ -163,7 +164,7 @@ details.setup summary{cursor:pointer;font-weight:600;min-height:44px;display:fle
 }
 </style>
 <div id="v-train">
-<div id="install" class="wrap inst" hidden><p><b>Use it as an app.</b> <span id="inst-t"></span></p><div class="inst-b"><button id="inst-go" hidden>Install</button><button id="inst-x">Not now</button></div></div>
+<div id="install" class="wrap inst" hidden><p><b>Use it as an app.</b> <span id="inst-t"></span><br><span class="dl">Or download it: <a href="https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Windows.exe">Windows</a> · <a href="https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Linux.AppImage">Linux</a> · <a href="https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Android.apk">Android</a></span></p><div class="inst-b"><button id="inst-go" hidden>Install</button><button id="inst-x">Not now</button></div></div>
 <main class="wrap game">
   <section>
     <div class="hud">

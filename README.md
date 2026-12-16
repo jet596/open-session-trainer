@@ -4,13 +4,19 @@ A free practice tool for futures traders. It replays the first 15 minutes after 
 
 Markets: **NQ, ES, CL, GC and Bitcoin** (CME micro and full contracts).
 
-It's a web app you can install so it runs like a regular app, with no browser bar:
+**Download the app:**
 
-- **iPhone / iPad:** Share → **Add to Home Screen**
-- **Android (Chrome):** menu → **Install app**
-- **Windows / Mac (Chrome or Edge):** the install icon in the address bar, or the **Install** button in the app
+| Device | Download | First run |
+|---|---|---|
+| Windows | [Session-Trainer-Windows.exe](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Windows.exe) | If Windows says it protected your PC (the app isn't signed): **More info → Run anyway** |
+| Mac | Open the [site](https://jet596.github.io/open-session-trainer/) in Chrome or Edge and use the install icon in the address bar, or in Safari choose File → **Add to Dock** | (a downloadable Mac app is coming) |
+| Linux | [Session-Trainer-Linux.AppImage](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Linux.AppImage) | Make it executable, then run it |
+| Android | [Session-Trainer-Android.apk](https://github.com/jet596/open-session-trainer/releases/latest/download/Session-Trainer-Android.apk) | Open it on the phone and allow installing from that source |
+| iPhone / iPad | Open the [site](https://jet596.github.io/open-session-trainer/) in Safari | Share → **Add to Home Screen** |
 
-Your history stays on your device (browser storage). Use **Export history** / **Import history** to back it up or move it.
+The apps open the live trainer, so new sessions and fixes arrive without reinstalling, and it keeps working offline once it has loaded. You can also install it straight from the [site](https://jet596.github.io/open-session-trainer/) in Chrome or Edge (the install icon in the address bar).
+
+Your history stays on your device. Turn on **Review → Sync across devices** to share it between your phone and computer through a secret gist on your own GitHub account, or use **Export history** / **Import history**.
 
 ## How it works
 
@@ -42,6 +48,10 @@ To run locally: `python -m http.server` in the folder, then open http://localhos
 ## Not financial advice
 
 This is a practice simulator. Results in it don't predict live results.
+
+## Building the apps
+
+The wrappers live in `apps/desktop` (Electron) and `apps/android` (Capacitor). Run **Actions → Build apps → Run workflow** to build all four and publish them as the latest release. They load the live site, so only changes to the wrappers themselves need a new build.
 
 ## License
 
