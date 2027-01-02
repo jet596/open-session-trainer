@@ -5,10 +5,15 @@ every bar [open, high, low, close, volume]. Morning = 9:30-9:44 ET, Evening = 18
 Lead-in is up to 600 bars (10 hours) before the open, within 24 hours. Existing sessions keep their
 session bars; their lead-in is extended if Yahoo still has the earlier bars. Only new sessions are added. Yahoo only serves about 30 days of 1-minute history, which is why this runs daily.
 
+Every bar is also kept as full trading days, one file per month, so the app can deal random times of day:
+days/2026-12.json = {'YYYY-MM-DD': [[minute after midnight ET, open, high, low, close, volume], ...]}, and
+days/index.json lists the months. sessions.json uses days/, data/ES.json uses data/days/ES/.
+
 Standard library only:  python scripts/update_sessions.py [MARKET] [path/to/file.json]
 MARKET is one of NQ (default, sessions.json), ES, CL, GC, BTC (sessions-<MARKET>.json).
 """
 import json
+import os
 import sys
 import time
 import urllib.parse
@@ -47,6 +52,38 @@ def fetch(window):
         rt = lambda x: round(round(x / TICK) * TICK, 4)
         out[t] = [rt(o), rt(h), rt(l), rt(c), int(v or 0)]
     return out
+
+
+def days_dir(path):
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return os.path.join(os.path.dirname(path), 'days', *([] if stem == 'sessions' else [stem]))
+
+
+def save_days(folder, rows):
+    """Merge rows of (date, minute, bar) into the month files. Bars already saved are kept as they are."""
+    months, added = {}, 0
+    for d, m, b in rows:
+        months.setdefault(d[:7], {}).setdefault(d, {})[m] = b
+    os.makedirs(folder, exist_ok=True)
+    for month, days in months.items():
+        path = os.path.join(folder, month + '.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                old = json.load(f)
+        except FileNotFoundError:
+            old = {}
+        before = sum(len(x) for x in old.values())
+        for d, bars in days.items():
+            have = {x[0]: x[1:] for x in old.get(d, [])}
+            old[d] = [[m] + b for m, b in sorted({**bars, **have}.items())]
+        n = sum(len(x) for x in old.values()) - before
+        if n:
+            added += n
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write('{\n' + ',\n'.join(json.dumps(d) + ':' + json.dumps(old[d], separators=(',', ':')) for d in sorted(old)) + '\n}\n')
+    with open(os.path.join(folder, 'index.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(sorted(x[:-5] for x in os.listdir(folder) if x[:2] == '20' and x.endswith('.json')), f)
+    return added
 
 
 def main():
@@ -89,6 +126,9 @@ def main():
         et = u + timedelta(hours=us_eastern_offset(u))
         local[(et.strftime('%Y-%m-%d'), et.hour, et.minute)] = i
 
+    # full days, leaving out the last two minutes, whose bars may still be forming
+    day_bars = save_days(days_dir(path), [(d, hh * 60 + mm, bars[ts[i]]) for (d, hh, mm), i in local.items() if ts[i] <= now - 120])
+
     def lead_for(first):
         return [j for j in range(max(0, first - LEAD), first) if ts[first] - ts[j] <= 24 * 3600]
 
@@ -123,7 +163,7 @@ def main():
     sessions.sort(key=lambda s: (s['d'], 0 if s['k'] == 'Morning' else 1))
     with open(path, 'w', encoding='utf-8') as f:
         f.write('[\n' + ',\n'.join(json.dumps(s, separators=(',', ':')) for s in sessions) + '\n]\n')
-    print('%s: added %d session(s), longer lead-in for %d; %d in total, %s to %s' % (market, added, longer, len(sessions), sessions[0]['d'], sessions[-1]['d']))
+    print('%s: added %d session(s), longer lead-in for %d, %d full-day bars; %d in total, %s to %s' % (market, added, longer, day_bars, len(sessions), sessions[0]['d'], sessions[-1]['d']))
 
 
 if __name__ == '__main__':
