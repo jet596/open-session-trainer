@@ -19,7 +19,7 @@ jobs:
           python-version: '3.12'
       - name: Fetch new sessions from Yahoo Finance
         run: |
-          for m in NQ ES CL GC BTC; do python scripts/update_sessions.py $m data/$m.json || echo "$m failed"; done
+          for m in NQ ES CL GC BTC; do python scripts/update_sessions.py $m data/$m.json || echo "$m" >> "$RUNNER_TEMP/failed"; done
       - name: Commit if anything was added
         run: |
           if git diff --quiet data; then echo "No new sessions"; exit 0; fi
@@ -28,3 +28,7 @@ jobs:
           git add data
           git commit -m "Add new sessions"
           git push
+      - name: Report markets that failed
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/failed" ]; then echo "No data for: $(tr '\n' ' ' < "$RUNNER_TEMP/failed")"; exit 1; fi

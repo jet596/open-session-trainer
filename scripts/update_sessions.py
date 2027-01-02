@@ -32,9 +32,9 @@ def us_eastern_offset(utc):
     return -4 if start <= utc < end else -5
 
 
-def fetch(p1, p2):
-    url = ('https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1m&period1=%d&period2=%d&includePrePost=true'
-           % (urllib.parse.quote(SYMBOL), p1, p2))
+def fetch(window):
+    url = ('https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1m&%s&includePrePost=true'
+           % (urllib.parse.quote(SYMBOL), window))
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=30) as r:
         res = json.load(r)['chart']['result'][0]
@@ -64,16 +64,21 @@ def main():
         sessions = []
     have = {(s['d'], s['k']) for s in sessions}
 
-    # Yahoo allows 7 days of 1-minute bars per request, going back about 30 days
+    # Yahoo allows about a week of 1-minute bars per request, going back about 30 days. Around New Year
+    # 2027 requests by exact dates started coming back empty for futures while range=8d still worked, so
+    # the recent days come from range and the dated requests only add older days when they answer.
     now = int(time.time())
+    windows = ['period1=%d&period2=%d' % (now - back * 86400, now - (back - 7) * 86400) for back in range(28, 0, -7)]
     bars = {}
-    for back in range(28, 0, -7):
-        p1, p2 = now - back * 86400, min(now, now - (back - 7) * 86400)
+    for w in windows + ['range=8d']:
         try:
-            bars.update(fetch(p1, p2))
-        except Exception as e:  # one bad chunk shouldn't lose the rest
-            print('chunk failed:', e)
-        time.sleep(1)
+            got = fetch(w)
+            bars.update(got)
+            if not got:
+                print('%s: no bars for %s' % (market, w))
+        except Exception as e:  # one bad request shouldn't lose the rest
+            print('%s: request failed for %s: %s' % (market, w, e))
+        time.sleep(0.5)
     if not bars:
         sys.exit('No data from Yahoo')
 
