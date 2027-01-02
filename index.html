@@ -353,6 +353,7 @@ tr.gh th{color:var(--ink);font-size:15px;font-weight:600;padding-top:20px}
   <h2>Review</h2>
   <p class="mute" style="margin:0">Built automatically from every trade you take.</p>
   <div class="sizer" style="max-width:320px;margin:12px 0 0"><label for="rmkt">Show</label><select id="rmkt"><option value="">All markets</option></select></div>
+  <p class="mute" id="oldn" style="margin:8px 0 0" hidden></p>
   <p class="since" id="since" hidden></p>
   <div class="focus" id="focus"></div>
   <div class="coach" id="coach">
@@ -868,9 +869,14 @@ const BK = [
   ['State', t => (t.h.j && t.h.j.mood) || null, MOODS]
 ];
 const HF = () => { const f = $('rmkt') && $('rmkt').value; return f ? S.hist.filter(h => mOf(h) === f) : S.hist; };
+// Sessions from before the fill fix (2 Jan 2027) had price paths that flattered tight stops. They stay in the log but
+// aren't counted. Trades carry a grade only since the fix; a session without trades goes by when it was played.
+const FIXED = Date.UTC(2027, 0, 2, 6, 23);
+const fair = h => h.n ? !!(h.t && h.t.some(t => t[12])) : (h.ts || 0) >= FIXED;
+const counted = () => HF().filter(fair);
 function allTrades(){
   const T = [];
-  for (const h of HF()) if (h.t) h.t.forEach((x, i) => {
+  for (const h of counted()) if (h.t) h.t.forEach((x, i) => {
     const t = tradeOf(x, h);
     if (i){ const p = tradeOf(h.t[i - 1], h); t.re = lost(p) && t.ek - p.xk <= 120; }
     T.push(t);
@@ -983,8 +989,9 @@ function moved(was, now){
   return (d > 0) === now.up ? 'better' : 'worse';
 }
 let RV; try { RV = JSON.parse(localStorage.getItem('ot-review')) || {}; } catch (e) { RV = {}; }
+if (RV.ts && RV.ts < FIXED){ delete RV.focus; delete RV.last; } // that focus came from sessions that no longer count
 function renderCoach(){
-  const H = HF(), T = allTrades();
+  const H = counted(), T = allTrades();
   if (T.length < 5){
     $('focus').innerHTML = '<small>Your focus</small><p>Play a few sessions first.</p><p>Coaching starts after 5 trades. You have ' + T.length + ' so far.</p>';
     $('coach').hidden = true; $('since').hidden = true; return null;
@@ -1001,7 +1008,7 @@ function renderCoach(){
 }
 // "since your last review": what the sessions played since then say, and whether the focus you were given moved
 function since(R){
-  const fresh = S.hist.filter(h => h.ts > (RV.ts || 0));
+  const fresh = S.hist.filter(h => h.ts > (RV.ts || 0) && fair(h));
   if (!RV.ts || !fresh.length){ $('since').hidden = !RV.last; if (RV.last) $('since').innerHTML = RV.last; return; }
   const tot = fresh.reduce((s, h) => s + h.pnl, 0), g = fresh.filter(h => h.pnl > 0).length;
   let html = '<b>Since your last review:</b> ' + fresh.length + ' session' + (fresh.length === 1 ? '' : 's') + ', <span class="' + (tot >= 0 ? 'up' : 'down') + '">' + sgn(tot) + money(tot) + '</span>, ' + g + ' green.';
@@ -1021,7 +1028,7 @@ function markReviewed(R){
   badge();
 }
 function badge(){
-  const n = S.hist.filter(h => h.ts > (RV.ts || 0)).length, d = $('revdot');
+  const n = S.hist.filter(h => h.ts > (RV.ts || 0) && fair(h)).length, d = $('revdot');
   d.textContent = n; d.setAttribute('aria-label', n + ' new session' + (n === 1 ? '' : 's'));
   d.hidden = !n || !$('v-review').hidden;
 }
@@ -1044,7 +1051,7 @@ function speedLine(T){
   return 'Speed before you got in (pts/min): ' + Object.keys(GN).map(av).join(', ') + '. ' + (Q.length < 100 ? 'Too early to trust: ' + Q.length + ' of 100 trades.' : 'Based on ' + Q.length + ' trades.');
 }
 function stats(){
-  const H = HF(), n = H.length, tot = H.reduce((a, h) => a + h.pnl, 0), w = H.filter(h => h.pnl > 0).length;
+  const ALL = HF(), H = counted(), old = ALL.length - H.length, n = H.length, tot = H.reduce((a, h) => a + h.pnl, 0), w = H.filter(h => h.pnl > 0).length;
   $('hn').textContent = n;
   const ht = $('ht'); ht.textContent = sgn(tot) + money(tot);
   $('hd').textContent = isRand() ? 'Random' : (DATA[CM] || []).length ? deckLeft() : '–';
@@ -1078,9 +1085,10 @@ function stats(){
   $('bbody').innerHTML = rows.join('') || '<tr><td colspan="6" class="mute">Take a few trades and the breakdown fills in.</td></tr>';
   $('spdline').innerHTML = speedLine(T);
   const live = !!(G && G.run);
-  $('hbody').innerHTML = n ? H.map((h, i) => {
+  $('oldn').hidden = !old; $('oldn').textContent = old + ' older session' + (old === 1 ? ' isn\'t' : 's aren\'t') + ' counted in these numbers: ' + (old === 1 ? 'it was' : 'they were') + ' played before the price movement inside each bar was fixed. ' + (old === 1 ? 'It\'s' : 'They\'re') + ' still in the log below.';
+  $('hbody').innerHTML = ALL.length ? ALL.map((h, i) => {
     const j = h.j || {}, note = j.note ? (j.note.length > 90 ? j.note.slice(0, 90) + '…' : j.note) : '';
-    return '<tr><td>' + esc(mOf(h) + ' ' + nameOf(h.k) + ', ' + h.when) + '</td><td>' + esc(h.size) + '</td><td class="' + (h.pnl >= 0 ? 'up' : 'down') + '">' + sgn(h.pnl) + money(h.pnl) + '</td><td>' + esc(h.n) + '</td><td>' + esc(h.type) + '</td><td>' + esc(h.take) + '</td><td>' + esc(j.mood || '') + (note ? (j.mood ? '<br>' : '') + '<span class="mute">' + esc(note) + '</span>' : '') + '</td><td><button type="button" class="rv" data-h="' + esc(h.key) + '"' + (live || !SESS.length ? ' disabled' : '') + '>Review</button></td></tr>';
+    return '<tr><td>' + esc(mOf(h) + ' ' + nameOf(h.k) + ', ' + h.when) + (fair(h) ? '' : '<br><span class="mute">Not counted</span>') + '</td><td>' + esc(h.size) + '</td><td class="' + (h.pnl >= 0 ? 'up' : 'down') + '">' + sgn(h.pnl) + money(h.pnl) + '</td><td>' + esc(h.n) + '</td><td>' + esc(h.type) + '</td><td>' + esc(h.take) + '</td><td>' + esc(j.mood || '') + (note ? (j.mood ? '<br>' : '') + '<span class="mute">' + esc(note) + '</span>' : '') + '</td><td><button type="button" class="rv" data-h="' + esc(h.key) + '"' + (live || !SESS.length ? ' disabled' : '') + '>Review</button></td></tr>';
   }).join('') : '<tr><td colspan="8" class="mute">No sessions yet. Deal one in Train.</td></tr>';
   drawEq(); badge();
   if (!$('v-review').hidden) renderCoach();
