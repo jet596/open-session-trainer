@@ -107,6 +107,7 @@ select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid va
 .pace button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .spd{font-weight:600;color:var(--ink);margin-inline-start:6px}
 .spd.fast{color:var(--mute)}
+#setsum{white-space:pre;font-weight:400;color:var(--mute)}
 details.setup summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 /* on phones and narrow windows the trade controls dock to the bottom of the screen during a session */
 @media(max-width:900px){
@@ -222,6 +223,7 @@ button,.hud,.barl{-webkit-user-select:none;user-select:none}
   body.trainv details.setup summary{min-height:36px;justify-content:center;color:var(--mute);font-weight:500}
   body.trainv details.setup[open]{position:fixed;left:0;right:0;bottom:0;z-index:8;max-height:80dvh;overflow:auto;background:#fff;padding:8px 16px calc(16px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0;box-shadow:0 -8px 30px rgba(19,23,34,.25)}
   body.trainv details.setup[open] summary{color:var(--ink);font-weight:600}
+  body.trainv details.setup[open] #setsum{display:none}
   body.trainv details.setup[open] summary::after{content:" · tap to close";font-weight:400;color:var(--mute)}
   body.trainv:not(.live) #tradebox{display:none}
   body.trainv.live aside.side>.box:first-child{display:none}
@@ -275,7 +277,7 @@ button,.hud,.barl{-webkit-user-select:none;user-select:none}
         <button type="button" data-p="live" aria-pressed="true">Live</button><button type="button" data-p="quick" aria-pressed="false">Quick</button></div>
       <p class="keys" id="pace-d" style="margin:0 0 10px"></p>
       <button id="start">Deal a random session</button>
-      <details class="setup" style="margin-top:8px"><summary>Setup</summary>
+      <details class="setup" style="margin-top:8px"><summary>Setup<span id="setsum"></span></summary>
       <div class="field"><label for="maxl">Max loss per session ($)</label><input id="maxl" type="number" min="50" step="50" value="1000"></div>
       <div class="field"><label for="stop">Stop and trail (points, 0 = off)</label><input id="stop" type="number" min="0" step="any" value="12.5"></div>
       <div class="field"><label for="prep">Study time before the open</label>
@@ -806,7 +808,11 @@ function setMood(v){
 }
 
 
+// what the next session will be, readable without opening Setup
+function setupLine(){ const st = +$('stop').value || 0; $('setsum').textContent = ' · ' + ({rand: 'random time', '': 'both opens', Morning: 'NY open', Evening: 'evening open'})[$('which').value] + ' · ' + (st > 0 ? st + ' pt auto stop' : 'no auto stop'); }
+$('stop').addEventListener('input', setupLine);
 function buttons(){
+  setupLine();
   const live = G && G.run;
   document.body.classList.toggle('live', !!live);
   $('start').disabled = !!live || !ready();
@@ -1477,10 +1483,15 @@ setTimeout(instShow, 1500);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')){
   const had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.register('sw.js').then(r => {
+    r.update();
+    // an app left open in the background looks for a new version each time you come back to it
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ r.update().catch(() => {}); fresh(); } });
+  }).catch(() => {});
   // a new version took over: reload once (not mid-session) so it shows right away
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded && !(G && G.run)){ reloaded = true; location.reload(); } });
+  let stale = false, reloaded = false;
+  const fresh = () => { if (stale && !reloaded && !(G && G.run)){ reloaded = true; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { stale = had; fresh(); });
   fetch('sw.js', {cache: 'no-cache'}).then(r => r.text()).then(t => { const v = (t.match(/VERSION = '([^']+)'/) || [])[1]; if (v) $('dsrc').insertAdjacentHTML('afterend', '<br><span class="mute">App version ' + esc(v) + '</span>'); }).catch(() => {});
 }
 stats(); buttons(); view(location.hash === '#review' ? 'review' : 'train');
